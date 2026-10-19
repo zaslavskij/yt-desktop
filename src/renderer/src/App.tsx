@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useCallback } from 'react'
 import type { Job, VideoQuality, AudioQuality } from '@shared/types'
 import { ipc } from '@/lib/ipc'
 import { useJobsStore } from '@/stores/jobs'
@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/EmptyState'
 
 export default function App() {
   const { jobs, fetchJobs, addJob, cancelJob, deleteJob, updateJob } = useJobsStore()
+  const downloadsRef = useRef<HTMLElement>(null)
 
   // Загрузить задачи при старте
   useEffect(() => { fetchJobs() }, [fetchJobs])
@@ -29,6 +30,11 @@ export default function App() {
     await addJob(url, audioOnly, videoQuality, audioQuality)
   }
 
+  const handleSubmitted = useCallback(() => {
+    downloadsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    downloadsRef.current?.focus()
+  }, [])
+
   const handleReveal = (filePath: string) => { ipc.files.reveal(filePath) }
 
   return (
@@ -39,10 +45,10 @@ export default function App() {
       </header>
 
       <section className="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        <DownloadForm onSubmit={handleSubmit} />
+        <DownloadForm onSubmit={handleSubmit} onSubmitted={handleSubmitted} />
       </section>
 
-      <section>
+      <section ref={downloadsRef} tabIndex={-1} className="outline-none">
         <h2 className="mb-4 text-lg font-semibold text-gray-800">Загрузки</h2>
         {jobs.length === 0 ? <EmptyState /> : (
           <JobsTable jobs={jobs} onCancel={cancelJob} onDelete={deleteJob} onReveal={handleReveal} />

@@ -70,6 +70,8 @@ export type ProbeResult = {
   hasAudio: boolean
   videoOptions: VideoQuality[]
   audioOptions: AudioQuality[]
+  /** Оценка размера файла (байты) для каждого видео-качества. */
+  videoSizes: Partial<Record<VideoQuality, number>>
 }
 
 /* ------------------------------------------------------------------ */

@@ -19,6 +19,7 @@ describe('summarizeFormats', () => {
     expect(result.maxHeight).toBe(2160)
     expect(result.videoOptions).toEqual(['best', '1080p', '720p'])
     expect(result.audioOptions).toEqual(['high', 'low'])
+    expect(result.videoSizes).toEqual({})
   })
 
   it('только аудио — нет видео-опций', () => {
@@ -36,6 +37,76 @@ describe('summarizeFormats', () => {
     const result = summarizeFormats(null)
     expect(result.title).toBe('')
     expect(result.videoOptions).toEqual([])
+    expect(result.videoSizes).toEqual({})
+  })
+})
+
+describe('summarizeFormats — размеры', () => {
+  it('вычисляет размеры из filesize', () => {
+    const info = {
+      title: 'Sized Video',
+      duration: 100,
+      formats: [
+        { format_id: 'v1', vcodec: 'avc1', acodec: 'none', height: 1080, filesize: 50_000_000, ext: 'mp4', protocol: 'https' },
+        { format_id: 'v2', vcodec: 'avc1', acodec: 'none', height: 720, filesize: 20_000_000, ext: 'mp4', protocol: 'https' },
+        { format_id: 'a1', vcodec: 'none', acodec: 'mp4a', filesize: 5_000_000, protocol: 'https' },
+      ],
+    }
+    const result = summarizeFormats(info)
+    expect(result.videoSizes['best']).toBe(50_000_000 + 5_000_000)
+    expect(result.videoSizes['1080p']).toBe(50_000_000 + 5_000_000)
+    expect(result.videoSizes['720p']).toBe(20_000_000 + 5_000_000)
+  })
+
+  it('fallback на filesize_approx', () => {
+    const info = {
+      title: 'Approx Video',
+      duration: 60,
+      formats: [
+        { format_id: 'v1', vcodec: 'avc1', acodec: 'none', height: 720, filesize_approx: 10_000_000, ext: 'mp4', protocol: 'https' },
+        { format_id: 'a1', vcodec: 'none', acodec: 'mp4a', filesize_approx: 2_000_000, protocol: 'https' },
+      ],
+    }
+    const result = summarizeFormats(info)
+    expect(result.videoSizes['best']).toBe(10_000_000 + 2_000_000)
+  })
+
+  it('fallback на tbr × duration', () => {
+    const info = {
+      title: 'Tbr Video',
+      duration: 100,
+      formats: [
+        { format_id: 'v1', vcodec: 'avc1', acodec: 'none', height: 720, tbr: 1000, ext: 'mp4', protocol: 'https' },
+        { format_id: 'a1', vcodec: 'none', acodec: 'mp4a', tbr: 128, protocol: 'https' },
+      ],
+    }
+    const result = summarizeFormats(info)
+    // 1000*125*100=12_500_000 + 128*125*100=1_600_000
+    expect(result.videoSizes['best']).toBe(12_500_000 + 1_600_000)
+  })
+
+  it('неизвестный размер → поле отсутствует', () => {
+    const info = {
+      title: 'Unknown Size',
+      formats: [
+        { format_id: 'v1', vcodec: 'avc1', acodec: 'none', height: 720, ext: 'mp4', protocol: 'https' },
+        { format_id: 'a1', vcodec: 'none', acodec: 'mp4a', protocol: 'https' },
+      ],
+    }
+    const result = summarizeFormats(info)
+    expect(result.videoSizes['best']).toBeUndefined()
+  })
+
+  it('filesize приоритетнее filesize_approx и tbr', () => {
+    const info = {
+      title: 'Priority',
+      duration: 100,
+      formats: [
+        { format_id: 'v1', vcodec: 'avc1', acodec: 'none', height: 720, filesize: 42, filesize_approx: 999, tbr: 999, ext: 'mp4', protocol: 'https' },
+      ],
+    }
+    const result = summarizeFormats(info)
+    expect(result.videoSizes['best']).toBe(42)
   })
 })
 
