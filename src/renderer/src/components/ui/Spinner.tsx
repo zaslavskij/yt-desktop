@@ -1,9 +1,9 @@
 interface SpinnerProps {
-  className?: string
-  size?: number
+  className?: string;
+  size?: number;
 }
 
-export default function Spinner({ className = '', size = 16 }: SpinnerProps) {
+export default function Spinner({ className = "", size = 16 }: SpinnerProps) {
   return (
     <svg
       className={`animate-spin ${className}`}
@@ -29,5 +29,5 @@ export default function Spinner({ className = '', size = 16 }: SpinnerProps) {
         className="opacity-75"
       />
     </svg>
-  )
+  );
 }

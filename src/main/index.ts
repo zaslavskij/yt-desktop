@@ -1,6 +1,6 @@
-import { app, BrowserWindow } from 'electron'
-import path from 'path'
-import { registerIpc } from './ipc'
+import { app, BrowserWindow } from "electron";
+import path from "path";
+import { registerIpc } from "./ipc";
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -8,32 +8,32 @@ function createWindow(): void {
     height: 720,
     minWidth: 800,
     minHeight: 600,
-    title: 'YT Desktop',
+    title: "YT Desktop",
     webPreferences: {
-      preload: path.join(__dirname, '../preload/index.js'),
+      preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
     },
-  })
+  });
 
   // electron-vite: dev → HMR URL, prod → файл
   if (process.env.ELECTRON_RENDERER_URL) {
-    win.loadURL(process.env.ELECTRON_RENDERER_URL)
+    win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    win.loadFile(path.join(__dirname, '../renderer/index.html'))
+    win.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
 }
 
 app.whenReady().then(() => {
-  registerIpc()
-  createWindow()
+  registerIpc();
+  createWindow();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

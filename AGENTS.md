@@ -34,7 +34,7 @@ src/
     ├── main.tsx             — entry point
     ├── index.css            — @import "tailwindcss" (ДОЛЖЕН быть первой строкой!)
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar, EmptyState
-    │   └── ui/              — Button, Input (базовые компоненты)
+    │   └── ui/              — Button, Input, Spinner (базовые компоненты)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
     └── lib/ipc.ts           — типизированные обёртки window.api
 ```
@@ -43,29 +43,29 @@ src/
 
 Каналы определены в `src/shared/types.ts` (`IpcChannels`, `IpcEvents`):
 
-| Канал | Направление | Описание |
-|---|---|---|
-| `jobs:create` | renderer → main | Создать задачу (url, audioOnly, quality) |
-| `jobs:list` | renderer → main | Список всех задач |
-| `jobs:cancel` | renderer → main | Отменить задачу (SIGTERM → SIGKILL) |
-| `jobs:delete` | renderer → main | Удалить задачу + файлы |
-| `jobs:probe` | renderer → main | Метаданные URL без скачивания |
-| `files:pickDir` | renderer → main | Диалог выбора папки |
-| `files:reveal` | renderer → main | Показать файл в Finder |
-| `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality) |
-| `jobs:progress` | main → renderer | Прогресс загрузки (progress, speed) |
-| `jobs:updated` | main → renderer | Обновление состояния задачи |
+| Канал                           | Направление     | Описание                                 |
+| ------------------------------- | --------------- | ---------------------------------------- |
+| `jobs:create`                   | renderer → main | Создать задачу (url, audioOnly, quality) |
+| `jobs:list`                     | renderer → main | Список всех задач                        |
+| `jobs:cancel`                   | renderer → main | Отменить задачу (SIGTERM → SIGKILL)      |
+| `jobs:delete`                   | renderer → main | Удалить задачу + файлы                   |
+| `jobs:probe`                    | renderer → main | Метаданные URL без скачивания            |
+| `files:pickDir`                 | renderer → main | Диалог выбора папки                      |
+| `files:reveal`                  | renderer → main | Показать файл в Finder                   |
+| `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality)        |
+| `jobs:progress`                 | main → renderer | Прогресс загрузки (progress, speed)      |
+| `jobs:updated`                  | main → renderer | Обновление состояния задачи              |
 
 ### Sidecar-бинари
 
 Приложение использует четыре внешних бинаря, упаковываемых в `.app/Contents/Resources/bin/`:
 
-| Бинарь | Назначение | Источник | Архитектура |
-|---|---|---|---|
-| `yt-dlp` | Скачивание видео | GitHub Releases | universal |
-| `ffmpeg` | Конвертация аудио/мерж потоков | evermeet.cx | x86_64 (Rosetta) |
-| `ffprobe` | Метаданные медиафайлов | martin-riedl.de (fallback) | arm64 |
-| `deno` | JS-рантайм для YouTube EJS-экстракции | GitHub Releases | universal (lipo) |
+| Бинарь    | Назначение                            | Источник                   | Архитектура      |
+| --------- | ------------------------------------- | -------------------------- | ---------------- |
+| `yt-dlp`  | Скачивание видео                      | GitHub Releases            | universal        |
+| `ffmpeg`  | Конвертация аудио/мерж потоков        | evermeet.cx                | x86_64 (Rosetta) |
+| `ffprobe` | Метаданные медиафайлов                | martin-riedl.de (fallback) | arm64            |
+| `deno`    | JS-рантайм для YouTube EJS-экстракции | GitHub Releases            | universal (lipo) |
 
 ### Ключевые особенности (грабли!)
 
@@ -77,8 +77,8 @@ src/
 
 ```ts
 // worker.ts — правильный паттерн:
-const dir = ffmpegDir()  // string | null
-const args = buildYtdlpArgs(req, dir, rt)
+const dir = ffmpegDir(); // string | null
+const args = buildYtdlpArgs(req, dir, rt);
 // ffmpegLocation ? ['--ffmpeg-location', ffmpegLocation] : []
 ```
 
@@ -91,9 +91,9 @@ YouTube использует JavaScript-экстракцию (EJS). Без `--js
 ```ts
 // worker.ts — helper:
 function jsRuntimeArgs(): string[] {
-  const rt = jsRuntimeBin()
-  if (!rt) return []
-  return ['--js-runtimes', `${rt.name}:${rt.bin}`]
+  const rt = jsRuntimeBin();
+  if (!rt) return [];
+  return ["--js-runtimes", `${rt.name}:${rt.bin}`];
 }
 ```
 
@@ -105,6 +105,42 @@ function jsRuntimeArgs(): string[] {
 
 **Примечание:** martin-riedl.de — статические сборки только для arm64.
 Для универсальной сборки нужно скачать обе архитектуры и lipo (как для deno).
+
+#### Контекстное меню: capture vs bubble
+
+В `DownloadForm.tsx` контекстное меню (ПКМ → «Вставить»/«Очистить») закрывалось по клику через
+`document.addEventListener('click', close, true)` (capture-фаза). Capture на `document` срабатывает
+**до** `onClick` кнопки → меню удаляется из DOM → `onClick` не вызывается.
+
+**Решение:** убрать `true` — слушатель работает в bubble-фазе, `onClick` кнопки срабатывает первым.
+
+```ts
+// ❌ Ломает пункты меню
+document.addEventListener("click", close, true);
+
+// ✅ Правильно
+document.addEventListener("click", close);
+```
+
+#### `enabled:hover:` для disabled-кнопок
+
+Tailwind не поддерживает `disabled:hover:` как комбинатор. Используйте `enabled:hover:`:
+
+```
+enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
+```
+
+#### `audioSizes` в ProbeResult
+
+`ProbeResult.videoSizes` и `audioSizes` — оценка размеров файлов через `filesize → filesize_approx → tbr×duration×125`.
+`audioSizes` заполняется лучшим аудиопотоком для обоих quality (`high`/`low`).
+
+#### `extraResources` ломает подпись → afterSign-хук
+
+`electron-builder` подписывает `.app` **до** копирования `extraResources` (бинари в `Resources/bin/`).
+Итоговая подпись не покрывает ресурсы → `spctl` «code has no resources but signature indicates they must be present».
+Решение: хук `afterSign` в `scripts/after-sign.mjs` переподписывает `.app` (`codesign --force --deep --sign -`)
+**после** штатной подписи electron-builder, но **до** упаковки DMG/ZIP — артефакты содержат корректную подпись.
 
 #### Homebrew-бинари непригодны для sidecar
 
@@ -119,14 +155,14 @@ function jsRuntimeArgs(): string[] {
 
 ### Переменные окружения
 
-| Переменная | По умолчанию | Описание |
-|---|---|---|
-| `YTDLP_PATH` | — | Переопределить путь к yt-dlp |
-| `FFMPEG_PATH` | — | Переопределить путь к ffmpeg |
-| `FFPROBE_PATH` | — | Переопределить путь к ffprobe |
-| `DENO_PATH` | — | Переопределить путь к deno |
-| `JS_RUNTIME_PATH` | — | Переопределить JS-рантайм (имя берётся из basename) |
-| `CANCEL_SIGKILL_DELAY_MS` | 5000 | Задержка SIGKILL после SIGTERM |
+| Переменная                | По умолчанию | Описание                                            |
+| ------------------------- | ------------ | --------------------------------------------------- |
+| `YTDLP_PATH`              | —            | Переопределить путь к yt-dlp                        |
+| `FFMPEG_PATH`             | —            | Переопределить путь к ffmpeg                        |
+| `FFPROBE_PATH`            | —            | Переопределить путь к ffprobe                       |
+| `DENO_PATH`               | —            | Переопределить путь к deno                          |
+| `JS_RUNTIME_PATH`         | —            | Переопределить JS-рантайм (имя берётся из basename) |
+| `CANCEL_SIGKILL_DELAY_MS` | 5000         | Задержка SIGKILL после SIGTERM                      |
 
 ### Конвенции
 
@@ -141,7 +177,7 @@ function jsRuntimeArgs(): string[] {
 ### Тесты
 
 ```bash
-npm test            # vitest run — 23 теста
+npm test            # vitest run — 29 тестов
 npm run test:watch  # watch mode
 ```
 

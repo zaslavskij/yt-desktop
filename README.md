@@ -18,27 +18,27 @@ npm run dev
 
 ## Скрипты
 
-| Команда                | Описание                                |
-| ---------------------- | --------------------------------------- |
-| `npm run dev`          | Запуск в dev-режиме (HMR)               |
-| `npm run build`        | Сборка main/preload/renderer            |
-| `npm run build:mac`    | Сборка + упаковка в .app/.dmg           |
-| `npm test`             | Тесты (vitest)                          |
-| `npm run lint`         | ESLint                                  |
-| `npm run format`       | Prettier — автоформат                   |
-| `npm run format:check` | Prettier — проверка без записи          |
-| `npm run fetch-bins`   | Скачать все sidecar-бинари              |
+| Команда                | Описание                       |
+| ---------------------- | ------------------------------ |
+| `npm run dev`          | Запуск в dev-режиме (HMR)      |
+| `npm run build`        | Сборка main/preload/renderer   |
+| `npm run build:mac`    | Сборка + упаковка в .app/.dmg  |
+| `npm test`             | Тесты (vitest)                 |
+| `npm run lint`         | ESLint                         |
+| `npm run format`       | Prettier — автоформат          |
+| `npm run format:check` | Prettier — проверка без записи |
+| `npm run fetch-bins`   | Скачать все sidecar-бинари     |
 
 ## Sidecar-бинари
 
 Приложение использует четыре внешних бинаря (упаковываются в `.app`):
 
-| Бинарь    | Назначение                              | Источник             | Архитектура | Размер     |
-| --------- | --------------------------------------- | -------------------- | ----------- | ---------- |
-| `yt-dlp`  | Скачивание видео (standalone, Python)   | GitHub Releases      | universal   | ~35 МБ    |
-| `ffmpeg`  | Конвертация аудио/мерж потоков          | evermeet.cx (LGPL)   | x86_64 ¹    | ~77 МБ    |
-| `ffprobe` | Метаданные медиафайлов                  | martin-riedl.de ²    | arm64       | ~63 МБ    |
-| `deno`    | JS-рантайм для YouTube-экстракции (EJS) | GitHub Releases      | universal   | ~171 МБ   |
+| Бинарь    | Назначение                              | Источник           | Архитектура | Размер  |
+| --------- | --------------------------------------- | ------------------ | ----------- | ------- |
+| `yt-dlp`  | Скачивание видео (standalone, Python)   | GitHub Releases    | universal   | ~35 МБ  |
+| `ffmpeg`  | Конвертация аудио/мерж потоков          | evermeet.cx (LGPL) | x86_64 ¹    | ~77 МБ  |
+| `ffprobe` | Метаданные медиафайлов                  | martin-riedl.de ²  | arm64       | ~63 МБ  |
+| `deno`    | JS-рантайм для YouTube-экстракции (EJS) | GitHub Releases    | universal   | ~171 МБ |
 
 > ¹ ffmpeg x86_64 работает через Rosetta на Apple Silicon.  
 > ² evermeet.cx агрессивно rate-limit'ит (HTTP 429); скрипт автоматически переключается на martin-riedl.de fallback (arm64-only).
@@ -56,6 +56,7 @@ node scripts/fetch-bins.mjs --only ffmpeg     # только ffmpeg
 ### Переопределение путей
 
 В dev-режиме можно указать свои пути через переменные окружения:
+
 ```bash
 YTDLP_PATH=/usr/local/bin/yt-dlp FFMPEG_PATH=/usr/local/bin/ffmpeg npm run dev
 FFPROBE_PATH=/usr/local/bin/ffprobe npm run dev
@@ -76,18 +77,58 @@ npm run build:mac
 
 ### Требования для сборки
 
-| Файл | Назначение | Статус |
-|---|---|---|
-| `resources/icon.icns` | Иконка приложения | ✓ placeholder (генерируется `python3 scripts/gen-icon.py`) |
-| `build/entitlements.mac.plist` | Права hardened Runtime | ✓ готово |
-| `resources/bin/*` | Sidecar-бинари | ✓ скачиваются `npm run fetch-bins` |
+| Файл                           | Назначение             | Статус                                                     |
+| ------------------------------ | ---------------------- | ---------------------------------------------------------- |
+| `resources/icon.icns`          | Иконка приложения      | ✓ placeholder (генерируется `python3 scripts/gen-icon.py`) |
+| `build/entitlements.mac.plist` | Права hardened Runtime | ✓ готово                                                   |
+| `resources/bin/*`              | Sidecar-бинари         | ✓ скачиваются `npm run fetch-bins`                         |
 
 ### Подпись и нотаризация
 
 Для распространения вне своего Mac нужен Apple Developer ID:
+
 1. `hardenedRuntime: true` и entitlements уже настроены в `electron-builder.yml`
 2. Добавить `CSC_NAME="Developer ID Application: ..." npm run build:mac`
 3. Для нотаризации: `@electron/notarize` + Apple ID с app-specific password
+
+## Распространение
+
+### Что отправлять другу
+
+**DMG** — `dist/YT Desktop-0.1.0-arm64.dmg` (~301 МБ). Это один файл, внутри `.app` со всеми четырьмя sidecar-бинарями. ZIP (`YT Desktop-0.1.0-arm64-mac.zip`, ~301 МБ) тоже подходит.
+
+### Требования к Mac получателя
+
+| Требование                      | Почему                                                                                              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Apple Silicon** (M1/M2/M3/M4) | Сборка только arm64; на Intel не запустится                                                         |
+| **Rosetta 2**                   | ffmpeg собран под x86_64 (запускается через Rosetta). Установка: `softwareupdate --install-rosetta` |
+
+### Обход Gatekeeper
+
+Приложение подписано adhoc (без Developer ID) → macOS покажет «неизвестный разработчик».
+Переподпись выполняется автоматически хуком `afterSign` (`scripts/after-sign.mjs`) **внутри** electron-builder —
+до упаковки DMG/ZIP, поэтому артефакты содержат корректно подписанный `.app`.
+
+**Другу:** перетащить `.app` из DMG в `/Applications`, затем:
+
+- **macOS 14 и ранее:** right-click → «Открыть» → «Открыть». Без терминала.
+- **macOS 15 (Sequoia):** при первом запуске дважды кликнуть → появится «неизвестный разработчик» →
+  Параметры системы → Конфиденциальность и безопасность → «Открыть всё равно».
+
+Если всё же «повреждено» (старая сборка или сбой передачи):
+
+```bash
+xattr -cr /Applications/YT\ Desktop.app
+```
+
+### Путь к полноценной подписи
+
+Для распространения без `xattr` нужен Apple Developer ID:
+
+1. `hardenedRuntime: true` и entitlements уже настроены в `electron-builder.yml`
+2. `CSC_NAME="Developer ID Application: ..." npm run build:mac`
+3. Нотаризация: `@electron/notarize` + Apple ID с app-specific password
 
 ## Архитектура
 
@@ -108,7 +149,7 @@ src/
 └── renderer/src/            — React 19 + Tailwind 4
     ├── App.tsx              — корневой layout
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, etc.
-    │   └── ui/              — Button, Input
+    │   └── ui/              — Button, Input, Spinner
     ├── stores/              — Zustand (jobs.ts, settings.ts)
     └── lib/ipc.ts           — типизированные обёртки window.api
 ```
@@ -116,7 +157,7 @@ src/
 ## Тесты
 
 ```bash
-npm test            # vitest run — 23 теста
+npm test            # vitest run — 29 тестов
 npm run test:watch  # watch mode
 ```
 

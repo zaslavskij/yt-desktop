@@ -1,14 +1,14 @@
-import { defineConfig } from 'vitest/config'
-import path from 'path'
+import { defineConfig } from "vitest/config";
+import path from "path";
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.test.ts'],
-    environment: 'node',
+    include: ["tests/**/*.test.ts"],
+    environment: "node",
   },
   resolve: {
     alias: {
-      '@shared': path.resolve(__dirname, 'src/shared'),
+      "@shared": path.resolve(__dirname, "src/shared"),
     },
   },
-})
+});

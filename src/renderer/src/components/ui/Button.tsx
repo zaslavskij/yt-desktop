@@ -1,18 +1,32 @@
-import Spinner from './Spinner'
+import Spinner from "./Spinner";
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  loading?: boolean
+  loading?: boolean;
+  /** Визуально заблокирована, но остаётся кликабельной (например, чтобы показать Toast с объяснением) */
+  blocked?: boolean;
 }
 
-export default function Button({ loading, children, ...props }: ButtonProps) {
+export default function Button({
+  loading,
+  blocked,
+  children,
+  ...props
+}: ButtonProps) {
+  // Заблокированная кнопка не имеет hover-состояния
+  const isBlocked = loading || blocked || Boolean(props.disabled);
+
   return (
     <button
       {...props}
       disabled={loading || props.disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 ${props.className ?? ''}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors ${
+        isBlocked
+          ? "cursor-not-allowed opacity-50"
+          : "cursor-pointer hover:bg-blue-700"
+      } ${props.className ?? ""}`}
     >
       {loading && <Spinner size={16} className="text-white" />}
-      {loading ? 'Загрузка…' : children}
+      {loading ? "Загрузка…" : children}
     </button>
-  )
+  );
 }
