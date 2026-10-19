@@ -28,7 +28,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
 
   addJob: async (url, audioOnly = false, videoQuality = 'best', audioQuality = 'high') => {
     const job = await ipc.jobs.create({ url, audioOnly, videoQuality, audioQuality })
-    set({ jobs: [job, ...get().jobs] })
+    get().updateJob(job)
   },
 
   cancelJob: async (id) => {
