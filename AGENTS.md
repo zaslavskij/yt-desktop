@@ -1,0 +1,149 @@
+## Проект: yt-desktop (Electron 44 + React 19 + yt-dlp)
+
+Десктопный macOS-загрузчик видео. Пакуется в `.app` с четырьмя sidecar-бинарями (yt-dlp, ffmpeg, ffprobe, deno).
+Порт одностраничного Electron-приложения на базе веб-версии `yt-downloader`.
+
+### Команды
+
+- `npm run dev` — dev-режим (HMR, electron-vite); бинари ищутся в `resources/bin/` и PATH
+- `npm run build` — сборка main/preload/renderer (в `out/`)
+- `npm run build:mac` — сборка + упаковка в `.app`/`.dmg` (в `dist/`); требует `resources/icon.icns` и `build/entitlements.mac.plist`
+- `npm test` / `npm run lint` / `npm run format:check` — тесты vitest, eslint, prettier
+- `npm run fetch-bins` — скачать все sidecar-бинари в `resources/bin/` (yt-dlp, ffmpeg, ffprobe, deno)
+- `node scripts/fetch-bins.mjs --only <name>` — скачать один бинарь (`yt-dlp` / `ffmpeg` / `ffprobe` / `deno`)
+- `python3 scripts/gen-icon.py` — перегенерировать placeholder-иконку `resources/icon.icns`
+
+### Архитектура
+
+```
+src/
+├── shared/types.ts          — типы Job, ErrorCode, IPC-контракт, Zod-схемы
+├── main/                    — main-процесс Electron
+│   ├── index.ts             — BrowserWindow, lifecycle
+│   ├── ipc.ts               — ipcMain.handle (zod-валидация)
+│   ├── paths.ts             — резолв путей к 4 бинарям (sidecar → env → PATH)
+│   ├── files.ts             — pickDownloadedFile, sanitizeFileName, removeJobFiles
+│   └── downloader/
+│       ├── worker.ts        — очередь (MAX_CONCURRENT=1), 2 фазы (title → download)
+│       ├── formats.ts       — buildYtdlpArgs, summarizeFormats, format selection
+│       ├── progress.ts      — parseProgressLine (% / speed)
+│       └── errors.ts        — ErrorCode enum
+├── preload/index.ts         — contextBridge → window.api (invoke + on)
+└── renderer/src/            — React 19 + Tailwind 4
+    ├── App.tsx              — корневой layout
+    ├── main.tsx             — entry point
+    ├── index.css            — @import "tailwindcss" (ДОЛЖЕН быть первой строкой!)
+    ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar, EmptyState
+    │   └── ui/              — Button, Input (базовые компоненты)
+    ├── stores/              — Zustand (jobs.ts, settings.ts)
+    └── lib/ipc.ts           — типизированные обёртки window.api
+```
+
+### IPC-контракт
+
+Каналы определены в `src/shared/types.ts` (`IpcChannels`, `IpcEvents`):
+
+| Канал | Направление | Описание |
+|---|---|---|
+| `jobs:create` | renderer → main | Создать задачу (url, audioOnly, quality) |
+| `jobs:list` | renderer → main | Список всех задач |
+| `jobs:cancel` | renderer → main | Отменить задачу (SIGTERM → SIGKILL) |
+| `jobs:delete` | renderer → main | Удалить задачу + файлы |
+| `jobs:probe` | renderer → main | Метаданные URL без скачивания |
+| `files:pickDir` | renderer → main | Диалог выбора папки |
+| `files:reveal` | renderer → main | Показать файл в Finder |
+| `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality) |
+| `jobs:progress` | main → renderer | Прогресс загрузки (progress, speed) |
+| `jobs:updated` | main → renderer | Обновление состояния задачи |
+
+### Sidecar-бинари
+
+Приложение использует четыре внешних бинаря, упаковываемых в `.app/Contents/Resources/bin/`:
+
+| Бинарь | Назначение | Источник | Архитектура |
+|---|---|---|---|
+| `yt-dlp` | Скачивание видео | GitHub Releases | universal |
+| `ffmpeg` | Конвертация аудио/мерж потоков | evermeet.cx | x86_64 (Rosetta) |
+| `ffprobe` | Метаданные медиафайлов | martin-riedl.de (fallback) | arm64 |
+| `deno` | JS-рантайм для YouTube EJS-экстракции | GitHub Releases | universal (lipo) |
+
+### Ключевые особенности (грабли!)
+
+#### `ffmpegDir()` может вернуть `null`
+
+`ffmpegDir()` возвращает `null`, если бинари найдены только как bare name (через PATH).
+В этом случае `--ffmpeg-location` **не передаётся** — yt-dlp сам ищет в PATH.
+**Никогда не передавайте `--ffmpeg-location .`** — это вызывает ошибку «ffprobe and ffmpeg not found».
+
+```ts
+// worker.ts — правильный паттерн:
+const dir = ffmpegDir()  // string | null
+const args = buildYtdlpArgs(req, dir, rt)
+// ffmpegLocation ? ['--ffmpeg-location', ffmpegLocation] : []
+```
+
+#### `--js-runtimes` обязателен для YouTube
+
+YouTube использует JavaScript-экстракцию (EJS). Без `--js-runtimes deno:<path>` yt-dlp
+выдаст «No supported JavaScript runtime found». deno ищется в `resources/bin/` (sidecar),
+затем в PATH (deno → node → bun).
+
+```ts
+// worker.ts — helper:
+function jsRuntimeArgs(): string[] {
+  const rt = jsRuntimeBin()
+  if (!rt) return []
+  return ['--js-runtimes', `${rt.name}:${rt.bin}`]
+}
+```
+
+#### evermeet.cx агрессивно rate-limit'ит
+
+При скачивании ffprobe/ffmpeg evermeet.cx часто возвращает HTTP 429.
+Скрипт `fetch-bins.mjs` автоматически пробует `ffmpeg.martin-riedl.de` как fallback.
+Оба retry'а с экспоненциальной задержкой (15с, 30с, 45с).
+
+**Примечание:** martin-riedl.de — статические сборки только для arm64.
+Для универсальной сборки нужно скачать обе архитектуры и lipo (как для deno).
+
+#### Homebrew-бинари непригодны для sidecar
+
+Бинари из Homebrew динамически ссылаются на `/opt/homebrew/Cellar/...`.
+В запечатанном `.app` эти пути не существуют → краш.
+Используйте только статические сборки (evermeet.cx, martin-riedl.de, GitHub Releases).
+
+#### Tailwind CSS: порядок импортов
+
+В `src/renderer/src/index.css` директива `@import "tailwindcss"` **должна быть первой строкой**.
+Иначе Tailwind не генерирует стили. Также добавлено `@source "../src"` для purge.
+
+### Переменные окружения
+
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `YTDLP_PATH` | — | Переопределить путь к yt-dlp |
+| `FFMPEG_PATH` | — | Переопределить путь к ffmpeg |
+| `FFPROBE_PATH` | — | Переопределить путь к ffprobe |
+| `DENO_PATH` | — | Переопределить путь к deno |
+| `JS_RUNTIME_PATH` | — | Переопределить JS-рантайм (имя берётся из basename) |
+| `CANCEL_SIGKILL_DELAY_MS` | 5000 | Задержка SIGKILL после SIGTERM |
+
+### Конвенции
+
+- Комментарии и строки ошибок — **на русском**
+- Тесты — **vitest** (`tests/`), фейковый yt-dlp — `tests/fixtures/fake-yt-dlp.mjs`
+- IPC-валидация через **zod** (см. `shared/types.ts`)
+- Состояние renderer — **Zustand** (`stores/jobs.ts`, `stores/settings.ts`)
+- `resources/bin/` — gitignored (бинари скачиваются отдельно `npm run fetch-bins`)
+- `build/entitlements.mac.plist` — required для `build:mac` (hardened runtime)
+- `resources/icon.icns` — required для `build:mac` (генерируется `python3 scripts/gen-icon.py`)
+
+### Тесты
+
+```bash
+npm test            # vitest run — 23 теста
+npm run test:watch  # watch mode
+```
+
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`).
+Для тестов воркера используется фейковый yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`).

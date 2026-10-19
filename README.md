@@ -1,6 +1,7 @@
 # YT Desktop
 
-Десктопный загрузчик видео на базе Electron + React + yt-dlp + ffmpeg.
+Десктопный macOS-загрузчик видео на базе Electron + React + yt-dlp + ffmpeg.
+Порт веб-версии [yt-downloader](../yt-downloader/) в нативное `.app`-приложение.
 
 ## Быстрый старт
 
@@ -17,28 +18,32 @@ npm run dev
 
 ## Скрипты
 
-| Команда               | Описание                              |
-| --------------------- | ------------------------------------- |
-| `npm run dev`         | Запуск в dev-режиме (HMR)             |
-| `npm run build`       | Сборка main/preload/renderer          |
-| `npm run build:mac`   | Сборка + упаковка в .app/.dmg         |
-| `npm test`            | Тесты (vitest)                        |
-| `npm run lint`        | ESLint                                |
-| `npm run format`      | Prettier — автормат                   |
-| `npm run fetch-bins`  | Скачать все sidecar-бинари            |
+| Команда                | Описание                                |
+| ---------------------- | --------------------------------------- |
+| `npm run dev`          | Запуск в dev-режиме (HMR)               |
+| `npm run build`        | Сборка main/preload/renderer            |
+| `npm run build:mac`    | Сборка + упаковка в .app/.dmg           |
+| `npm test`             | Тесты (vitest)                          |
+| `npm run lint`         | ESLint                                  |
+| `npm run format`       | Prettier — автоформат                   |
+| `npm run format:check` | Prettier — проверка без записи          |
+| `npm run fetch-bins`   | Скачать все sidecar-бинари              |
 
 ## Sidecar-бинари
 
 Приложение использует четыре внешних бинаря (упаковываются в `.app`):
 
-| Бинарь    | Назначение                              | Источник             | Размер     |
-| --------- | --------------------------------------- | -------------------- | ---------- |
-| `yt-dlp`  | Скачивание видео (standalone, Python)   | GitHub Releases      | ~36 МБ    |
-| `ffmpeg`  | Конвертация аудио/мерж потоков          | evermeet.cx (LGPL)   | ~75 МБ    |
-| `ffprobe` | Метаданные медиафайлов                  | evermeet.cx          | ~75 МБ    |
-| `deno`    | JS-рантайм для YouTube-экстракции (EJS) | GitHub Releases      | ~160 МБ   |
+| Бинарь    | Назначение                              | Источник             | Архитектура | Размер     |
+| --------- | --------------------------------------- | -------------------- | ----------- | ---------- |
+| `yt-dlp`  | Скачивание видео (standalone, Python)   | GitHub Releases      | universal   | ~35 МБ    |
+| `ffmpeg`  | Конвертация аудио/мерж потоков          | evermeet.cx (LGPL)   | x86_64 ¹    | ~77 МБ    |
+| `ffprobe` | Метаданные медиафайлов                  | martin-riedl.de ²    | arm64       | ~63 МБ    |
+| `deno`    | JS-рантайм для YouTube-экстракции (EJS) | GitHub Releases      | universal   | ~171 МБ   |
 
-Бинари кладутся в `resources/bin/` и упаковываются в `.app` при сборке через `extraResources`.
+> ¹ ffmpeg x86_64 работает через Rosetta на Apple Silicon.  
+> ² evermeet.cx агрессивно rate-limit'ит (HTTP 429); скрипт автоматически переключается на martin-riedl.de fallback (arm64-only).
+
+**Итого:** ~347 МБ. Бинари кладутся в `resources/bin/` и упаковываются в `.app` при сборке через `extraResources`.
 
 ### Загрузка отдельных бинарей
 
@@ -53,8 +58,14 @@ node scripts/fetch-bins.mjs --only ffmpeg     # только ffmpeg
 В dev-режиме можно указать свои пути через переменные окружения:
 ```bash
 YTDLP_PATH=/usr/local/bin/yt-dlp FFMPEG_PATH=/usr/local/bin/ffmpeg npm run dev
+FFPROBE_PATH=/usr/local/bin/ffprobe npm run dev
 DENO_PATH=/opt/homebrew/bin/deno npm run dev
+# Или через общий JS_RUNTIME_PATH (имя берётся из basename):
+JS_RUNTIME_PATH=/usr/local/bin/node npm run dev
 ```
+
+> **Примечание:** Homebrew-бинари непригодны для `build:mac` (динамические линки на Cellar).
+> Для sidecar используйте только статические сборки.
 
 ## Сборка macOS .app
 
@@ -62,6 +73,14 @@ DENO_PATH=/opt/homebrew/bin/deno npm run dev
 npm run build:mac
 # Результат: dist/YT Desktop-0.1.0.dmg и dist/YT Desktop-0.1.0-mac.zip
 ```
+
+### Требования для сборки
+
+| Файл | Назначение | Статус |
+|---|---|---|
+| `resources/icon.icns` | Иконка приложения | ✓ placeholder (генерируется `python3 scripts/gen-icon.py`) |
+| `build/entitlements.mac.plist` | Права hardened Runtime | ✓ готово |
+| `resources/bin/*` | Sidecar-бинари | ✓ скачиваются `npm run fetch-bins` |
 
 ### Подпись и нотаризация
 
@@ -74,25 +93,32 @@ npm run build:mac
 
 ```
 src/
-├── shared/types.ts       — общие типы (Job, ErrorCode, IPC-контракт)
-├── main/                 — main-процесс Electron
-│   ├── index.ts          — окно, lifecycle
-│   ├── ipc.ts            — ipcMain.handle + zod
-│   ├── paths.ts          — резолв путей к бинарям
-│   ├── files.ts          — файловые операции
-│   └── downloader/       — воркер загрузок (2 фазы, отмена SIGTERM→SIGKILL)
-├── preload/index.ts      — contextBridge → window.api
-└── renderer/src/         — React UI
-    ├── App.tsx
-    ├── components/       — DownloadForm, JobsTable, JobRow, etc.
-    └── stores/           — Zustand (jobs, settings)
+├── shared/types.ts          — типы Job, ErrorCode, IPC-контракт, Zod-схемы
+├── main/                    — main-процесс Electron
+│   ├── index.ts             — BrowserWindow, lifecycle
+│   ├── ipc.ts               — ipcMain.handle + zod
+│   ├── paths.ts             — резолв путей к 4 бинарям (sidecar → env → PATH)
+│   ├── files.ts             — pickDownloadedFile, sanitizeFileName
+│   └── downloader/
+│       ├── worker.ts        — очередь (MAX_CONCURRENT=1), 2 фазы, отмена SIGTERM→SIGKILL
+│       ├── formats.ts       — buildYtdlpArgs (--js-runtimes, --ffmpeg-location)
+│       ├── progress.ts      — parseProgressLine (% / speed)
+│       └── errors.ts        — ErrorCode enum
+├── preload/index.ts         — contextBridge → window.api
+└── renderer/src/            — React 19 + Tailwind 4
+    ├── App.tsx              — корневой layout
+    ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, etc.
+    │   └── ui/              — Button, Input
+    ├── stores/              — Zustand (jobs.ts, settings.ts)
+    └── lib/ipc.ts           — типизированные обёртки window.api
 ```
 
 ## Тесты
 
 ```bash
-npm test
+npm test            # vitest run — 23 теста
+npm run test:watch  # watch mode
 ```
 
-Тесты покрывают парсер прогресса, логику форматов, файловые операции.  
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`).
 Для тестов воркера используется фейковый yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`).
