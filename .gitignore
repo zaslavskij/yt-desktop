@@ -1,0 +1,32 @@
+# Зависимости
+node_modules/
+
+# Сборка electron-vite
+out/
+
+# Сборка electron-builder
+dist/
+
+# Бинари (скачиваются скриптом fetch-bins)
+resources/bin/
+
+# Окружение
+.env
+.env.local
+
+# Редакторы
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+
+# Логи
+*.log
+npm-debug.log*
+
+# Кэш
+.cache/
