@@ -1,4 +1,5 @@
 import { ipcMain, dialog, shell } from "electron";
+import os from "os";
 import { z } from "zod";
 import {
   createJob,
@@ -11,7 +12,7 @@ import { createJobSchema, probeSchema } from "../shared/types";
 import type { AppSettings } from "../shared/types";
 
 let settings: AppSettings = {
-  downloadsDir: require("os").homedir() + "/Downloads",
+  downloadsDir: os.homedir() + "/Downloads",
   videoQuality: "best",
   audioQuality: "high",
   audioOnly: false,

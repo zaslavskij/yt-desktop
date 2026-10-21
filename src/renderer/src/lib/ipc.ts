@@ -1,5 +1,3 @@
-import type { Job } from "@shared/types";
-
 /**
  * Типизированный клиент IPC для renderer.
  * Использует window.api (exposed через contextBridge в preload).

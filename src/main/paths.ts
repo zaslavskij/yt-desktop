@@ -1,5 +1,6 @@
 import path from "path";
 import fs from "fs";
+import os from "os";
 import { execFileSync } from "child_process";
 
 /**
@@ -121,5 +122,5 @@ export function jsRuntimeBin(): JsRuntime | null {
 
 /** Директория загрузок по умолчанию: ~/Downloads. */
 export function defaultDownloadsDir(): string {
-  return path.join(require("os").homedir(), "Downloads");
+  return path.join(os.homedir(), "Downloads");
 }

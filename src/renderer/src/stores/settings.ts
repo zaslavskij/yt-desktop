@@ -14,7 +14,7 @@ type SettingsState = AppSettings & {
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       downloadsDir: "~/Downloads",
       videoQuality: "best",
       audioQuality: "high",

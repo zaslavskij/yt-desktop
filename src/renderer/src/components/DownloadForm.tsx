@@ -63,9 +63,11 @@ export default function DownloadForm({
         : "Укажите ссылку и нажмите «Получить метаданные»",
     );
 
+  // load — стабильный action zustand, эффект выполняется один раз
+  const loadSettings = settings.load;
   useEffect(() => {
-    settings.load();
-  }, []);
+    loadSettings();
+  }, [loadSettings]);
   useEffect(() => {
     setAudioOnly(settings.audioOnly);
   }, [settings.audioOnly]);
@@ -376,7 +378,7 @@ export default function DownloadForm({
                 />
                 <span>{VIDEO_LABELS[q]}</span>
                 {size !== undefined && (
-                  <span className="ml-2 text-sm text-gray-600 font-medium">
+                  <span className="ml-2 text-sm font-medium text-gray-600">
                     ~{formatBytes(size)}
                   </span>
                 )}
@@ -419,7 +421,7 @@ export default function DownloadForm({
                 />
                 <span>{AUDIO_LABELS[q]}</span>
                 {size !== undefined && (
-                  <span className="ml-2 text-sm text-gray-600 font-medium">
+                  <span className="ml-2 text-sm font-medium text-gray-600">
                     ~{formatBytes(size)}
                   </span>
                 )}

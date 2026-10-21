@@ -1,5 +1,6 @@
 import path from "path";
 import fs from "fs";
+import os from "os";
 import { spawn, type ChildProcess } from "child_process";
 import { BrowserWindow } from "electron";
 import { removeJobFiles, pickDownloadedFile, sanitizeFileName } from "../files";
@@ -128,7 +129,9 @@ export function cancelJob(jobId: string): void {
     setTimeout(() => {
       try {
         r.proc?.kill("SIGKILL");
-      } catch {}
+      } catch {
+        /* процесс уже завершился */
+      }
     }, sigkillDelayMs());
   }
   updateJob(jobId, { status: "cancelled", speed: null });
@@ -142,7 +145,9 @@ export function deleteJob(jobId: string): void {
   if (job.filePath) {
     try {
       fs.unlinkSync(job.filePath);
-    } catch {}
+    } catch {
+      /* файл уже удалён */
+    }
   }
   jobs.delete(jobId);
 }
@@ -203,7 +208,7 @@ function processNext(): void {
 
 /* ---------- Двухфазный воркер ---------- */
 
-const homeDir = () => require("os").homedir();
+const homeDir = () => os.homedir();
 
 async function runJob(jobId: string): Promise<void> {
   const job = jobs.get(jobId);

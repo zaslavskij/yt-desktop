@@ -72,7 +72,7 @@ JS_RUNTIME_PATH=/usr/local/bin/node npm run dev
 
 ```bash
 npm run build:mac
-# Результат: dist/YT Desktop-0.1.0.dmg и dist/YT Desktop-0.1.0-mac.zip
+# Результат: dist/YT Desktop-0.1.0-arm64.dmg и dist/YT Desktop-0.1.0-arm64-mac.zip
 ```
 
 ### Требования для сборки
@@ -95,7 +95,7 @@ npm run build:mac
 
 ### Что отправлять другу
 
-**DMG** — `dist/YT Desktop-0.1.0-arm64.dmg` (~301 МБ). Это один файл, внутри `.app` со всеми четырьмя sidecar-бинарями. ZIP (`YT Desktop-0.1.0-arm64-mac.zip`, ~301 МБ) тоже подходит.
+**DMG** — `dist/YT Desktop-0.1.0-arm64.dmg` (~288 МБ). Это один файл, внутри `.app` со всеми четырьмя sidecar-бинарями. ZIP (`YT Desktop-0.1.0-arm64-mac.zip`, ~288 МБ) тоже подходит.
 
 ### Требования к Mac получателя
 
@@ -139,7 +139,7 @@ src/
 │   ├── index.ts             — BrowserWindow, lifecycle
 │   ├── ipc.ts               — ipcMain.handle + zod
 │   ├── paths.ts             — резолв путей к 4 бинарям (sidecar → env → PATH)
-│   ├── files.ts             — pickDownloadedFile, sanitizeFileName
+│   ├── files.ts             — pickDownloadedFile, sanitizeFileName, removeJobFiles
 │   └── downloader/
 │       ├── worker.ts        — очередь (MAX_CONCURRENT=1), 2 фазы, отмена SIGTERM→SIGKILL
 │       ├── formats.ts       — buildYtdlpArgs (--js-runtimes, --ffmpeg-location)
@@ -149,7 +149,7 @@ src/
 └── renderer/src/            — React 19 + Tailwind 4
     ├── App.tsx              — корневой layout
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, etc.
-    │   └── ui/              — Button, Input, Spinner
+    │   └── ui/              — Button, Input, Spinner, Toast
     ├── stores/              — Zustand (jobs.ts, settings.ts)
     └── lib/ipc.ts           — типизированные обёртки window.api
 ```

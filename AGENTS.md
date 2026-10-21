@@ -34,7 +34,7 @@ src/
     ├── main.tsx             — entry point
     ├── index.css            — @import "tailwindcss" (ДОЛЖЕН быть первой строкой!)
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar, EmptyState
-    │   └── ui/              — Button, Input, Spinner (базовые компоненты)
+    │   └── ui/              — Button, Input, Spinner, Toast (базовые компоненты)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
     └── lib/ipc.ts           — типизированные обёртки window.api
 ```
@@ -71,7 +71,8 @@ src/
 
 #### `ffmpegDir()` может вернуть `null`
 
-`ffmpegDir()` возвращает `null`, если бинари найдены только как bare name (через PATH).
+`ffmpegDir()` возвращает `null`, если бинари найдены только как bare name (через PATH)
+или если рядом с ffmpeg нет `ffprobe` (`paths.ts`).
 В этом случае `--ffmpeg-location` **не передаётся** — yt-dlp сам ищет в PATH.
 **Никогда не передавайте `--ffmpeg-location .`** — это вызывает ошибку «ffprobe and ffmpeg not found».
 
@@ -122,9 +123,19 @@ document.addEventListener("click", close, true);
 document.addEventListener("click", close);
 ```
 
-#### `enabled:hover:` для disabled-кнопок
+#### Кнопки: hover не должен «просачиваться» на заблокированные
 
-Tailwind не поддерживает `disabled:hover:` как комбинатор. Используйте `enabled:hover:`:
+Tailwind не поддерживает `disabled:hover:` как комбинатор — hover-классы срабатывают и на
+disabled-кнопке. В `ui/Button.tsx` классы строятся условно, а проп `blocked` делает кнопку
+визуально заблокированной, но **кликабельной** (например, чтобы показать Toast с объяснением,
+почему нельзя скачать):
+
+```tsx
+const isBlocked = loading || blocked || Boolean(props.disabled);
+// isBlocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-blue-700'
+```
+
+Для нативных `disabled`-кнопок работает и вариант с `enabled:hover:`:
 
 ```
 enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
@@ -153,6 +164,12 @@ enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 В `src/renderer/src/index.css` директива `@import "tailwindcss"` **должна быть первой строкой**.
 Иначе Tailwind не генерирует стили. Также добавлено `@source "../src"` для purge.
 
+#### Выделение текста запрещено (user-select)
+
+В `index.css` глобально запрещено выделение текста (`body { user-select: none }`) — это
+десктопное приложение, случайное выделение при кликах выглядит как баг. Исключение — только
+`input, textarea` (`user-select: text`). Не возвращайте выделение в компонентах.
+
 ### Переменные окружения
 
 | Переменная                | По умолчанию | Описание                                            |
@@ -167,6 +184,8 @@ enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 ### Конвенции
 
 - Комментарии и строки ошибок — **на русском**
+- Выделение текста запрещено глобально (`user-select: none`), исключение — `input, textarea`
+- Prettier — `.prettierrc` (плагин `prettier-plugin-tailwindcss` сортирует Tailwind-классы); ESLint — `eslint.config.mjs`
 - Тесты — **vitest** (`tests/`), фейковый yt-dlp — `tests/fixtures/fake-yt-dlp.mjs`
 - IPC-валидация через **zod** (см. `shared/types.ts`)
 - Состояние renderer — **Zustand** (`stores/jobs.ts`, `stores/settings.ts`)
