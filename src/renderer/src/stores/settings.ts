@@ -16,7 +16,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       downloadsDir: "~/Downloads",
-      videoQuality: "best",
+      videoQuality: "max",
       audioQuality: "high",
       audioOnly: false,
       loaded: false,

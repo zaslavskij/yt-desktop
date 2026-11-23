@@ -5,7 +5,7 @@
 
 declare global {
   interface Window {
-    api: typeof import("../../preload/index").AppAPI;
+    api: import("../../../preload/index").AppAPI;
   }
 }
 

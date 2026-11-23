@@ -141,10 +141,20 @@ const isBlocked = loading || blocked || Boolean(props.disabled);
 enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 ```
 
-#### `audioSizes` в ProbeResult
+#### Качество видео: три уровня + оценка размера в ProbeResult
 
-`ProbeResult.videoSizes` и `audioSizes` — оценка размеров файлов через `filesize → filesize_approx → tbr×duration×125`.
-`audioSizes` заполняется лучшим аудиопотоком для обоих quality (`high`/`low`).
+`ProbeResult.videoOptions` — три уровня качества (`max`/`medium`/`min`), резолвленные из лестницы
+уникальных высот ролика: `max` — самое высокое разрешение, `medium` — медиана (`floor(n/2)`), `min` —
+самое низкое; совпадающие уровни дедуплицируются. Каждая опция несёт `width`/`height` и `sizeBytes` —
+оценку размера видео через `filesize → filesize_approx → tbr×duration×125` (плюс размер аудиодорожки
+при мерже: видео всегда со звуком).
+`audioSizes` — итоговый MP3 перекодируется из `bestaudio` с `--audio-quality 0|9`, поэтому оценка считается от качества
+кодирования и длительности: `bitrate × 125 × duration` (LAME VBR V0 ≈ 245 kbps для `high`, V9 ≈ 65 kbps для `low`).
+Без `duration` оценка не показывается (поля в `audioSizes` отсутствуют).
+Уровень качества хранится в задаче как `videoQuality: 'max'|'medium'|'min'` + `videoHeight` (резолвленная
+высота); легаси-значения `best`/`1080p`/`720p` нормализуются `videoQualitySchema` (`best→max`, `1080p→medium`,
+`720p→min`). Селектор `videoFormatSelector(cap)` гарантирует звук: все ветки содержат `+bestaudio` или
+`[acodec!=none]`, голого `best` нет.
 
 #### `extraResources` ломает подпись → afterSign-хук
 
@@ -196,7 +206,7 @@ enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 ### Тесты
 
 ```bash
-npm test            # vitest run — 29 тестов
+npm test            # vitest run — 36 тестов
 npm run test:watch  # watch mode
 ```
 

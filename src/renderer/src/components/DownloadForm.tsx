@@ -1,5 +1,10 @@
 import { useEffect, useState, useRef } from "react";
-import type { ProbeResult, VideoQuality, AudioQuality } from "@shared/types";
+import type {
+  ProbeResult,
+  VideoOption,
+  VideoQuality,
+  AudioQuality,
+} from "@shared/types";
 import { VIDEO_QUALITIES, AUDIO_QUALITIES } from "@shared/types";
 import { ipc, formatBytes, formatDuration } from "@/lib/ipc";
 import { useSettingsStore } from "@/stores/settings";
@@ -15,20 +20,27 @@ type ProbeState =
   | { status: "failed"; error: string };
 
 const VIDEO_LABELS: Record<VideoQuality, string> = {
-  best: "Лучшее",
-  "1080p": "1080p",
-  "720p": "720p",
+  max: "Максимальное",
+  medium: "Среднее",
+  min: "Минимальное",
 };
 const AUDIO_LABELS: Record<AudioQuality, string> = {
   high: "Высокое",
   low: "Низкое",
 };
 
+/** Разрешение в пикселях: «1920×1080»; без данных — пустая строка. */
+function formatResolution(opt: Pick<VideoOption, "width" | "height">): string {
+  if (opt.height === null) return "";
+  return opt.width !== null ? `${opt.width}×${opt.height}` : `${opt.height}p`;
+}
+
 interface DownloadFormProps {
   onSubmit: (
     url: string,
     audioOnly: boolean,
     videoQuality: VideoQuality,
+    videoHeight: number | null,
     audioQuality: AudioQuality,
   ) => Promise<void>;
   onSubmitted?: () => void;
@@ -41,7 +53,7 @@ export default function DownloadForm({
   const settings = useSettingsStore();
   const [url, setUrl] = useState("");
   const [audioOnly, setAudioOnly] = useState(false);
-  const [videoQuality, setVideoQuality] = useState<VideoQuality>("best");
+  const [videoQuality, setVideoQuality] = useState<VideoQuality>("max");
   const [audioQuality, setAudioQuality] = useState<AudioQuality>("high");
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
   const [submitting, setSubmitting] = useState(false);
@@ -49,7 +61,9 @@ export default function DownloadForm({
   const prevUrlRef = useRef(url);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
   const showToast = (msg: string) => {
     clearTimeout(toastTimerRef.current);
@@ -108,9 +122,9 @@ export default function DownloadForm({
     if (
       !audioOnly &&
       videoOptions.length > 0 &&
-      !videoOptions.includes(videoQuality)
+      !videoOptions.some((o) => o.tier === videoQuality)
     )
-      setVideoQuality(videoOptions[0]);
+      setVideoQuality(videoOptions[0].tier);
   }, [probe, audioOnly, videoQuality]);
 
   const handleProbe = async () => {
@@ -137,7 +151,17 @@ export default function DownloadForm({
     }
     setSubmitting(true);
     try {
-      await onSubmit(url, audioOnly, videoQuality, audioQuality);
+      const selected =
+        probe.status === "ready"
+          ? probe.data.videoOptions.find((o) => o.tier === videoQuality)
+          : undefined;
+      await onSubmit(
+        url,
+        audioOnly,
+        videoQuality,
+        selected?.height ?? null,
+        audioQuality,
+      );
       setUrl("");
       setProbe({ status: "idle" });
       onSubmitted?.();
@@ -166,8 +190,17 @@ export default function DownloadForm({
     setCtxMenu(null);
   };
 
-  const videoOpts: VideoQuality[] =
-    probe.status === "ready" ? probe.data.videoOptions : [...VIDEO_QUALITIES];
+  // Опции видео: при готовой пробе — резолвленные уровни (разрешение + размер),
+  // иначе — заглушки уровней без данных (graceful degradation)
+  const videoOpts: VideoOption[] =
+    probe.status === "ready"
+      ? probe.data.videoOptions
+      : VIDEO_QUALITIES.map((tier) => ({
+          tier,
+          width: null,
+          height: null,
+          sizeBytes: null,
+        }));
   const audioOpts: AudioQuality[] =
     probe.status === "ready" ? probe.data.audioOptions : [...AUDIO_QUALITIES];
   const noFormats =
@@ -353,33 +386,35 @@ export default function DownloadForm({
           >
             Качество видео
           </legend>
-          {videoOpts.map((q) => {
-            const size =
-              probe.status === "ready" ? probe.data.videoSizes[q] : undefined;
+          {videoOpts.map((opt) => {
+            const resolution = formatResolution(opt);
             return (
               <label
-                key={q}
+                key={opt.tier}
                 onClick={(e) => {
                   if (controlsDisabled) {
                     e.preventDefault();
                     disabledToast();
                   }
                 }}
-                className={`flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm transition-all ${optionClass(videoQuality === q)}`}
+                className={`flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm transition-all ${optionClass(videoQuality === opt.tier)}`}
               >
                 <input
                   type="radio"
                   name="vq"
-                  value={q}
-                  checked={videoQuality === q}
-                  onChange={() => setVideoQuality(q)}
+                  value={opt.tier}
+                  checked={videoQuality === opt.tier}
+                  onChange={() => setVideoQuality(opt.tier)}
                   disabled={controlsDisabled}
                   className="h-4 w-4 border-gray-300"
                 />
-                <span>{VIDEO_LABELS[q]}</span>
-                {size !== undefined && (
-                  <span className="ml-2 text-sm font-medium text-gray-600">
-                    ~{formatBytes(size)}
+                <span>{VIDEO_LABELS[opt.tier]}</span>
+                {resolution !== "" && (
+                  <span className="text-gray-500">· {resolution}</span>
+                )}
+                {opt.sizeBytes !== null && (
+                  <span className="ml-auto text-sm font-medium text-gray-600">
+                    ~{formatBytes(opt.sizeBytes)}
                   </span>
                 )}
               </label>
@@ -387,6 +422,16 @@ export default function DownloadForm({
           })}
         </fieldset>
       )}
+
+      {/* Видео без аудиодорожки: скачать со звуком невозможно */}
+      {!audioOnly &&
+        probe.status === "ready" &&
+        probe.data.hasVideo &&
+        !probe.data.hasAudio && (
+          <p className="text-sm text-amber-700">
+            У ролика нет аудиодорожки — файл будет без звука
+          </p>
+        )}
 
       {/* Список качества аудио */}
       {audioOnly && audioOpts.length > 0 && (

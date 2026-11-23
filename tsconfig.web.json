@@ -6,6 +6,7 @@
     "target": "ESNext",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
+    "skipLibCheck": true,
     "outDir": "./out/types-web",
     "types": [],
     "paths": {
@@ -16,6 +17,7 @@
   "include": [
     "src/renderer/src/**/*.ts",
     "src/renderer/src/**/*.tsx",
-    "src/shared/**/*.ts"
+    "src/shared/**/*.ts",
+    "src/preload/**/*.ts"
   ]
 }

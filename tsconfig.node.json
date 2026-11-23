@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "target": "ESNext",
     "lib": ["ESNext"],
+    "skipLibCheck": true,
     "outDir": "./out/types-node",
     "types": ["node"],
     "paths": {
@@ -15,6 +16,7 @@
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
+    "tests/**/*.ts",
     "electron.vite.config.ts"
   ]
 }

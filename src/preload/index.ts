@@ -11,6 +11,7 @@ const api = {
       url: string;
       audioOnly?: boolean;
       videoQuality?: string;
+      videoHeight?: number | null;
       audioQuality?: string;
     }) => ipcRenderer.invoke("jobs:create", data),
     list: () => ipcRenderer.invoke("jobs:list"),

@@ -1,8 +1,14 @@
-import type { Job } from "@shared/types";
+import type { Job, VideoQuality } from "@shared/types";
 import { isErrorCode } from "@shared/types";
 import { formatBytes, formatDate, ERROR_LABELS } from "@/lib/ipc";
 import { JobProgressBar } from "./JobProgressBar";
 import { JobActions } from "./JobActions";
+
+const VIDEO_QUALITY_LABELS: Record<VideoQuality, string> = {
+  max: "Максимальное",
+  medium: "Среднее",
+  min: "Минимальное",
+};
 
 interface JobRowProps {
   job: Job;
@@ -39,11 +45,7 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
                 ? job.audioQuality === "low"
                   ? "Низкое"
                   : "Высокое"
-                : job.videoQuality === "720p"
-                  ? "720p"
-                  : job.videoQuality === "1080p"
-                    ? "1080p"
-                    : "Лучшее"}
+                : (VIDEO_QUALITY_LABELS[job.videoQuality] ?? job.videoQuality)}
             </span>
           )}
         </div>

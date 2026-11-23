@@ -1,21 +1,29 @@
 /** Чистая логика выбора форматов yt-dlp (порт из yt-downloader). */
 
-export const VIDEO_QUALITIES = ["best", "1080p", "720p"] as const;
+export const VIDEO_QUALITIES = ["max", "medium", "min"] as const;
 export type VideoQuality = (typeof VIDEO_QUALITIES)[number];
 
 export const AUDIO_QUALITIES = ["high", "low"] as const;
 export type AudioQuality = (typeof AUDIO_QUALITIES)[number];
 
+/** Опция качества видео: уровень, резолвленный в разрешение ролика. */
+export type VideoOption = {
+  tier: VideoQuality;
+  width: number | null;
+  /** Высота потока уровня (пиксели); null — если у формата не указана. */
+  height: number | null;
+  /** Оценка размера итогового файла (видео + аудио), байты. */
+  sizeBytes: number | null;
+};
+
 export type ProbeResult = {
   title: string;
   duration: number | null;
-  maxHeight: number | null;
   hasVideo: boolean;
   hasAudio: boolean;
-  videoOptions: VideoQuality[];
+  /** Уровни качества видео с разрешением и оценкой размера (по убыванию). */
+  videoOptions: VideoOption[];
   audioOptions: AudioQuality[];
-  /** Оценка размера файла (байты) для каждого видео-качества. */
-  videoSizes: Partial<Record<VideoQuality, number>>;
   /** Оценка размера файла (байты) для каждого аудио-качества. */
   audioSizes: Partial<Record<AudioQuality, number>>;
 };
@@ -24,6 +32,7 @@ type RawFormat = {
   format_id?: string;
   vcodec?: string | null;
   acodec?: string | null;
+  width?: number | null;
   height?: number | null;
   protocol?: string | null;
   format_note?: string | null;
@@ -63,16 +72,23 @@ function estimateSize(f: RawFormat, duration: number | null): number | null {
   return null;
 }
 
+/** Результат выбора формата: размер и разрешение. */
+type PickedFormat = {
+  size: number | null;
+  width: number | null;
+  height: number | null;
+};
+
 /**
- * Выбирает лучший формат по критерию: prefer mp4, then max height, then max size.
- * Для видео-only потоков: исключаем форматы с acodec !== 'none' (прогрессивные).
- * Для аудио: исключаем storyboards и видео-only.
+ * Выбирает лучший видео-only формат в пределах cap (null — без ограничения):
+ * prefer mp4, then max height, then max size. Возвращает размер и разрешение.
  */
 function pickBestVideo(
   formats: RawFormat[],
   cap: number | null,
   duration: number | null,
-): { size: number | null } {
+): PickedFormat {
+  const empty: PickedFormat = { size: null, width: null, height: null };
   const videoOnly = formats.filter(
     (f) =>
       typeof f.vcodec === "string" &&
@@ -85,7 +101,7 @@ function pickBestVideo(
       : videoOnly.filter(
           (f) => typeof f.height === "number" && f.height <= cap,
         );
-  if (capped.length === 0) return { size: null };
+  if (capped.length === 0) return empty;
 
   // Сортируем: mp4 предпочтительнее, затем по высоте, затем по размеру
   const sorted = [...capped].sort((a, b) => {
@@ -98,7 +114,12 @@ function pickBestVideo(
     return (estimateSize(b, duration) ?? 0) - (estimateSize(a, duration) ?? 0);
   });
 
-  return { size: estimateSize(sorted[0], duration) };
+  const f = sorted[0];
+  return {
+    size: estimateSize(f, duration),
+    width: typeof f.width === "number" && f.width > 0 ? f.width : null,
+    height: typeof f.height === "number" && f.height > 0 ? f.height : null,
+  };
 }
 
 function pickBestAudio(
@@ -120,11 +141,36 @@ function pickBestAudio(
   return { size: estimateSize(sorted[0], duration) };
 }
 
-const VIDEO_HEIGHT_CAP: Record<VideoQuality, number | null> = {
-  best: null,
-  "1080p": 1080,
-  "720p": 720,
-};
+/**
+ * Резолвит лестницу уникальных высот ролика в три уровня:
+ * «max» — максимальная высота, «medium» — медиана (`floor(n/2)`), «min» — минимальная.
+ * Совпадающие уровни дедуплицируются (лестница из 1–2 высот даёт 1–2 опции).
+ */
+function resolveTiers(
+  heights: number[],
+): { tier: VideoQuality; height: number | null }[] {
+  const ladder = [...new Set(heights)].sort((a, b) => a - b);
+  if (ladder.length === 0) return [];
+  const picks: [VideoQuality, number | null][] = [
+    ["max", ladder[ladder.length - 1]],
+    ["medium", ladder[Math.floor(ladder.length / 2)]],
+    ["min", ladder[0]],
+  ];
+  const out: { tier: VideoQuality; height: number | null }[] = [];
+  const seen = new Set<number>();
+  for (const [tier, height] of picks) {
+    if (height !== null && seen.has(height)) continue;
+    if (height !== null) seen.add(height);
+    out.push({ tier, height });
+  }
+  return out;
+}
+/**
+ * Номинальные битрейты LAME VBR для --audio-quality 0 (V0) и 9 (V9), kbps.
+ * Итоговый аудиофайл — MP3, перекодированный из bestaudio, поэтому его размер
+ * определяется качеством кодирования и длительностью, а не исходным потоком.
+ */
+const MP3_VBR_KBPS: Record<AudioQuality, number> = { high: 245, low: 65 };
 
 export function summarizeFormats(info: unknown): ProbeResult {
   const raw = (info ?? {}) as RawInfo;
@@ -140,60 +186,72 @@ export function summarizeFormats(info: unknown): ProbeResult {
     (f) => typeof f.acodec === "string" && f.acodec !== "none",
   );
 
-  const heights = videoFormats.map((f) =>
-    typeof f.height === "number" && f.height > 0 ? f.height : 0,
-  );
-  const maxHeight = heights.length > 0 ? Math.max(...heights) : null;
+  const heights = videoFormats
+    .map((f) =>
+      typeof f.height === "number" && f.height > 0 ? f.height : null,
+    )
+    .filter((h): h is number => h !== null);
   const hasVideo = videoFormats.length > 0;
   const hasAudio = audioFormats.length > 0;
 
-  const videoOptions: VideoQuality[] = [];
-  if (hasVideo) videoOptions.push("best");
-  if (maxHeight !== null && maxHeight >= 1080) videoOptions.push("1080p");
-  if (maxHeight !== null && maxHeight >= 720) videoOptions.push("720p");
+  // Три уровня из лестницы высот: max / medium (медиана) / min
+  const tiers = resolveTiers(heights);
+  // Видео есть, но высоты неизвестны — единственный уровень без ограничения
+  if (tiers.length === 0 && hasVideo) tiers.push({ tier: "max", height: null });
 
-  // Оценка размеров для каждого видео-качества
+  // Оценка размеров: видео-поток уровня + аудиодорожка (видео всегда со звуком).
+  // Разрешение показываем у реально выбираемого формата — как в селекторе загрузки.
   const bestAudio = pickBestAudio(formats, duration);
-  const videoSizes: Partial<Record<VideoQuality, number>> = {};
-  for (const q of videoOptions) {
-    const cap = VIDEO_HEIGHT_CAP[q];
-    const bestVideo = pickBestVideo(formats, cap, duration);
-    if (bestVideo.size !== null) {
-      const audioSize = bestAudio.size ?? 0;
-      videoSizes[q] = bestVideo.size + (hasAudio ? audioSize : 0);
-    }
-  }
+  const videoOptions: VideoOption[] = tiers.map(({ tier, height }) => {
+    const bestVideo = pickBestVideo(formats, height, duration);
+    const sizeBytes =
+      bestVideo.size !== null
+        ? bestVideo.size + (hasAudio ? (bestAudio.size ?? 0) : 0)
+        : null;
+    return {
+      tier,
+      width: bestVideo.width,
+      height: bestVideo.height ?? height,
+      sizeBytes,
+    };
+  });
 
-  // Оценка размеров для аудио (один источник, оба качества)
+  // Оценка размеров для аудио: итоговый файл перекодируется в MP3 с
+  // --audio-quality 0|9, поэтому размер = битрейт VBR × длительность.
+  // Без длительности оценку не показываем — лучше ничего, чем неверные цифры.
   const audioSizes: Partial<Record<AudioQuality, number>> = {};
-  if (hasAudio && bestAudio.size !== null) {
-    audioSizes["high"] = bestAudio.size;
-    audioSizes["low"] = bestAudio.size;
+  if (hasAudio && typeof duration === "number" && duration > 0) {
+    for (const q of AUDIO_QUALITIES) {
+      audioSizes[q] = Math.round(MP3_VBR_KBPS[q] * 125 * duration); // kbps × 125 = bytes/s
+    }
   }
 
   return {
     title: typeof raw.title === "string" ? raw.title : "",
     duration,
-    maxHeight,
     hasVideo,
     hasAudio,
     videoOptions,
     audioOptions: hasAudio ? [...AUDIO_QUALITIES] : [],
-    videoSizes,
     audioSizes,
   };
 }
 
-export function videoFormatSelector(quality: VideoQuality): string {
-  const cap = VIDEO_HEIGHT_CAP[quality];
+/**
+ * Селектор --format для видео: берём лучший видео-поток в пределах cap
+ * (null — без ограничения, «максимальное») и обязательно мержим аудио.
+ * Все ветки содержат звук: либо `+bestaudio`, либо комбинированный формат
+ * с явным `[acodec!=none]`; голого `best` (потенциально без звука) нет.
+ */
+export function videoFormatSelector(cap: number | null): string {
   const h = cap === null ? "" : `[height<=${cap}]`;
   return [
     `bestvideo${h}[ext=mp4]+bestaudio[ext=m4a]`,
     `bestvideo${h}+bestaudio[ext=m4a]`,
     `bestvideo${h}[ext=mp4]+bestaudio`,
     `bestvideo${h}+bestaudio`,
-    `best${h}`,
-    "best",
+    `best${h}[acodec!=none]`,
+    "best[acodec!=none]",
   ].join("/");
 }
 
@@ -202,7 +260,19 @@ export type DownloadRequest = {
   outputTemplate: string;
   audioOnly: boolean;
   videoQuality: VideoQuality;
+  /** Резолвленная высота уровня (пиксели); null — максимальное качество. */
+  videoHeight: number | null;
   audioQuality: AudioQuality;
+};
+
+/**
+ * Фолбэк-cap высоты, когда резолвленная высота неизвестна (легаси-клиенты,
+ * не присылающие videoHeight): «medium» ≈ 1080p, «min» ≈ 720p, «max» — без cap.
+ */
+const LEGACY_TIER_CAP: Record<VideoQuality, number | null> = {
+  max: null,
+  medium: 1080,
+  min: 720,
 };
 
 export function buildYtdlpArgs(
@@ -216,6 +286,7 @@ export function buildYtdlpArgs(
   const jsArgs = jsRuntime
     ? ["--js-runtimes", `${jsRuntime.name}:${jsRuntime.bin}`]
     : [];
+  const cap = req.videoHeight ?? LEGACY_TIER_CAP[req.videoQuality];
   const mediaArgs = req.audioOnly
     ? [
         req.url,
@@ -227,7 +298,7 @@ export function buildYtdlpArgs(
         "--audio-quality",
         req.audioQuality === "high" ? "0" : "9",
       ]
-    : [req.url, "--format", videoFormatSelector(req.videoQuality)];
+    : [req.url, "--format", videoFormatSelector(cap)];
   return [
     ...ffmpegArgs,
     ...jsArgs,

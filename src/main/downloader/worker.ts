@@ -4,15 +4,11 @@ import os from "os";
 import { spawn, type ChildProcess } from "child_process";
 import { BrowserWindow } from "electron";
 import { removeJobFiles, pickDownloadedFile, sanitizeFileName } from "../files";
-import {
-  buildYtdlpArgs,
-  type AudioQuality,
-  type VideoQuality,
-} from "./formats";
+import { buildYtdlpArgs } from "./formats";
 import { parseProgressLine } from "./progress";
 import { type ErrorCode } from "./errors";
 import { ytdlpBin, ffmpegDir, jsRuntimeBin } from "../paths";
-import type { Job } from "../../shared/types";
+import type { CreateJobInput, Job } from "../../shared/types";
 
 const MAX_CONCURRENT = 1;
 const log = (jobId: string, msg: string) =>
@@ -84,12 +80,7 @@ function updateJob(jobId: string, patch: Partial<Job>): void {
 
 /* ---------- Публичный API ---------- */
 
-export function createJob(input: {
-  url: string;
-  audioOnly: boolean;
-  videoQuality: VideoQuality;
-  audioQuality: AudioQuality;
-}): Job {
+export function createJob(input: CreateJobInput): Job {
   const id = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const job: Job = {
@@ -101,6 +92,7 @@ export function createJob(input: {
     speed: null,
     audioOnly: input.audioOnly,
     videoQuality: input.videoQuality,
+    videoHeight: input.videoHeight,
     audioQuality: input.audioQuality,
     error: null,
     errorDetail: null,
@@ -274,6 +266,7 @@ async function runJob(jobId: string): Promise<void> {
         outputTemplate,
         audioOnly: job.audioOnly,
         videoQuality: job.videoQuality,
+        videoHeight: job.videoHeight,
         audioQuality: job.audioQuality,
       },
       dir,

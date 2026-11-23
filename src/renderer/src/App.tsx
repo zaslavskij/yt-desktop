@@ -37,9 +37,10 @@ export default function App() {
     url: string,
     audioOnly: boolean,
     videoQuality: VideoQuality,
+    videoHeight: number | null,
     audioQuality: AudioQuality,
   ) => {
-    await addJob(url, audioOnly, videoQuality, audioQuality);
+    await addJob(url, audioOnly, videoQuality, videoHeight, audioQuality);
   };
 
   const handleSubmitted = useCallback(() => {

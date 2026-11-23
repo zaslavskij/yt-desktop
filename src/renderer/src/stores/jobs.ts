@@ -10,6 +10,7 @@ type JobsState = {
     url: string,
     audioOnly?: boolean,
     videoQuality?: string,
+    videoHeight?: number | null,
     audioQuality?: string,
   ) => Promise<void>;
   cancelJob: (id: string) => Promise<void>;
@@ -34,13 +35,15 @@ export const useJobsStore = create<JobsState>((set, get) => ({
   addJob: async (
     url,
     audioOnly = false,
-    videoQuality = "best",
+    videoQuality = "max",
+    videoHeight = null,
     audioQuality = "high",
   ) => {
     const job = await ipc.jobs.create({
       url,
       audioOnly,
       videoQuality,
+      videoHeight,
       audioQuality,
     });
     get().updateJob(job);

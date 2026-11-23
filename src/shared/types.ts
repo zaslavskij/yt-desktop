@@ -28,11 +28,32 @@ export function isErrorCode(
 /*  Качество                                                          */
 /* ------------------------------------------------------------------ */
 
-export const VIDEO_QUALITIES = ["best", "1080p", "720p"] as const;
+/**
+ * Уровни качества видео: максимальное / среднее / минимальное.
+ * Каждый уровень резолвится в конкретную высоту из лестницы ролика
+ * (максимум / медиана / минимум уникальных высот).
+ */
+export const VIDEO_QUALITIES = ["max", "medium", "min"] as const;
 export type VideoQuality = (typeof VIDEO_QUALITIES)[number];
 
 export const AUDIO_QUALITIES = ["high", "low"] as const;
 export type AudioQuality = (typeof AUDIO_QUALITIES)[number];
+
+/** Все принимаемые значения качества видео, включая легаси из старых версий. */
+const VIDEO_QUALITY_ALIASES: Record<string, VideoQuality> = {
+  max: "max",
+  medium: "medium",
+  min: "min",
+  // легаси: старые тир-ы best/1080p/720p
+  best: "max",
+  "1080p": "medium",
+  "720p": "min",
+};
+
+/** Принимает и новые, и легаси-значения качества видео, нормализует к новым. */
+export const videoQualitySchema = z
+  .union([z.enum(VIDEO_QUALITIES), z.enum(["best", "1080p", "720p"])])
+  .transform((v) => VIDEO_QUALITY_ALIASES[v]);
 
 /* ------------------------------------------------------------------ */
 /*  Задача                                                            */
@@ -50,6 +71,8 @@ export type Job = {
   speed: string | null;
   audioOnly: boolean;
   videoQuality: VideoQuality;
+  /** Резолвленная высота уровня (пиксели); null — если неизвестна. */
+  videoHeight: number | null;
   audioQuality: AudioQuality;
   error: ErrorCode | null;
   errorDetail: string | null;
@@ -73,16 +96,26 @@ export type ProgressInfo = {
 /*  Probe (метаданные видео)                                          */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Опция качества видео: уровень, резолвленный в разрешение ролика.
+ * sizeBytes — оценка размера итогового файла (видео + аудио), null если неизвестна.
+ */
+export type VideoOption = {
+  tier: VideoQuality;
+  width: number | null;
+  /** Высота потока уровня (пиксели); null — если у формата не указана. */
+  height: number | null;
+  sizeBytes: number | null;
+};
+
 export type ProbeResult = {
   title: string;
   duration: number | null;
-  maxHeight: number | null;
   hasVideo: boolean;
   hasAudio: boolean;
-  videoOptions: VideoQuality[];
+  /** Доступные уровни качества видео с разрешением и оценкой размера. */
+  videoOptions: VideoOption[];
   audioOptions: AudioQuality[];
-  /** Оценка размера файла (байты) для каждого видео-качества. */
-  videoSizes: Partial<Record<VideoQuality, number>>;
   /** Оценка размера файла (байты) для каждого аудио-качества. */
   audioSizes: Partial<Record<AudioQuality, number>>;
 };
@@ -105,7 +138,8 @@ export type AppSettings = {
 export const createJobSchema = z.object({
   url: z.string().url("Некорректная ссылка"),
   audioOnly: z.boolean().default(false),
-  videoQuality: z.enum(VIDEO_QUALITIES).default("best"),
+  videoQuality: videoQualitySchema.default("max"),
+  videoHeight: z.number().int().positive().nullable().default(null),
   audioQuality: z.enum(AUDIO_QUALITIES).default("high"),
 });
 

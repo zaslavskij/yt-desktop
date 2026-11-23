@@ -8,12 +8,16 @@ import {
   deleteJob,
   probeUrl,
 } from "./downloader/worker";
-import { createJobSchema, probeSchema } from "../shared/types";
+import {
+  createJobSchema,
+  probeSchema,
+  videoQualitySchema,
+} from "../shared/types";
 import type { AppSettings } from "../shared/types";
 
 let settings: AppSettings = {
   downloadsDir: os.homedir() + "/Downloads",
-  videoQuality: "best",
+  videoQuality: "max",
   audioQuality: "high",
   audioOnly: false,
 };
@@ -82,7 +86,7 @@ export function registerIpc(): void {
     const patch = z
       .object({
         downloadsDir: z.string().optional(),
-        videoQuality: z.enum(["best", "1080p", "720p"]).optional(),
+        videoQuality: videoQualitySchema.optional(),
         audioQuality: z.enum(["high", "low"]).optional(),
         audioOnly: z.boolean().optional(),
       })
