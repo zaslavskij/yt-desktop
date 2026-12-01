@@ -1,0 +1,43 @@
+import { useRef, useState } from "react";
+import type { ProbeResult } from "@shared/types";
+import { ipc } from "@/lib/ipc";
+import { errorMessage } from "@/lib/errors";
+
+/** Состояние пробы метаданных URL. */
+export type ProbeState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; data: ProbeResult }
+  | { status: "failed"; error: string };
+
+/**
+ * Проба метаданных ссылки: запуск, сброс при смене URL.
+ * Устаревшие ответы игнорируются (гонки при быстрой смене URL).
+ * Коррекция формы под доступные форматы остаётся на стороне компонента.
+ */
+export function useProbe() {
+  const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
+  /** id последнего запроса: ответы с другим id считаются устаревшими. */
+  const requestIdRef = useRef(0);
+
+  const run = async (url: string) => {
+    const requestId = ++requestIdRef.current;
+    setProbe({ status: "loading" });
+    try {
+      const data = await ipc.jobs.probe(url);
+      if (requestId !== requestIdRef.current) return;
+      setProbe({ status: "ready", data });
+    } catch (e) {
+      if (requestId !== requestIdRef.current) return;
+      setProbe({ status: "failed", error: errorMessage(e) });
+    }
+  };
+
+  /** Сбрасывает пробу и инвалидирует незавершённые запросы (смена URL). */
+  const reset = () => {
+    requestIdRef.current += 1;
+    setProbe({ status: "idle" });
+  };
+
+  return { probe, run, reset };
+}

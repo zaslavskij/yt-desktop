@@ -1,0 +1,21 @@
+name: PR title
+
+# Валидация заголовка PR по Conventional Commits.
+# При squash-мерже заголовок PR становится сообщением коммита,
+# поэтому именно он управляет bump'ом версии в release-please.
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  validate:
+    name: Проверка заголовка PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

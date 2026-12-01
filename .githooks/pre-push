@@ -1,0 +1,20 @@
+#!/bin/sh
+# Локальный запрет push напрямую в main — работа идёт через Pull Request.
+#
+# Это convenience-защита (обходится через `git push --no-verify`);
+# настоящая защита — branch protection на GitHub.
+#
+# Включается скриптом prepare (git config core.hooksPath .githooks).
+
+protected_branch="refs/heads/main"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "$protected_branch" ]; then
+    echo "✖ Прямой push в 'main' запрещён." >&2
+    echo "  Создайте ветку и Pull Request:" >&2
+    echo "    git checkout -b feature/my-change" >&2
+    exit 1
+  fi
+done
+
+exit 0

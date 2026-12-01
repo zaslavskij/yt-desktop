@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@source "../src";
+
+/* Системный шрифт подключён к теме Tailwind */
+@theme {
+  --font-sans:
+    ui-sans-serif, -apple-system, "SF Pro Text", "Helvetica Neue", "Segoe UI",
+    sans-serif;
+}
+
+/*
+ * Семантические цветовые токены — ЕДИНСТВЕННОЕ место палитры.
+ * Компоненты используют только семантические классы (bg-surface, text-ink,
+ * border-line, …) и не содержат dark:-вариантов: светлая/тёмная темы
+ * переключаются переопределением переменных ниже (media-query).
+ * Тему задаёт nativeTheme.themeSource в main (light / dark / system).
+ */
+@theme inline {
+  /* Поверхности */
+  --color-page: var(--page); /* фон страницы */
+  --color-surface: var(--surface); /* карточки, поповеры */
+  --color-surface-2: var(
+    --surface-2
+  ); /* вложенные подложки: инпут, thead, табы */
+  --color-surface-3: var(--surface-3); /* hover-заливки, бейджи */
+
+  /* Границы */
+  --color-line: var(--line); /* тонкие границы контейнеров, разделители */
+  --color-line-strong: var(--line-strong); /* границы интерактивных элементов */
+
+  /* Текст (шкала контраста: ink > ink-2 > ink-3 > ink-4) */
+  --color-ink: var(--ink); /* основной */
+  --color-ink-2: var(--ink-2); /* лейблы, вторичный */
+  --color-ink-3: var(--ink-3); /* мета, подсказки */
+  --color-ink-4: var(--ink-4); /* disabled */
+  --color-ink-inverse: var(--ink-inverse); /* текст на ink (Toast) */
+
+  /* Акценты */
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-2: var(--accent-2); /* второй акцент (бейдж MP3, градиент) */
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Светлая тема (значения — палитра Tailwind) */
+  --page: #ffffff; /* white */
+  --surface: #ffffff; /* white */
+  --surface-2: #f9fafb; /* gray-50 */
+  --surface-3: #f3f4f6; /* gray-100 */
+  --line: #e5e7eb; /* gray-200 */
+  --line-strong: #d1d5db; /* gray-300 */
+  --ink: #111827; /* gray-900 */
+  --ink-2: #374151; /* gray-700 */
+  --ink-3: #6b7280; /* gray-500 */
+  --ink-4: #9ca3af; /* gray-400 */
+  --ink-inverse: #ffffff; /* white */
+  --accent: #2563eb; /* blue-600 */
+  --accent-hover: #1d4ed8; /* blue-700 */
+  --accent-2: #7e22ce; /* purple-700 */
+  --danger: #dc2626; /* red-600 */
+  --warn: #b45309; /* amber-700 */
+}
+
+/*
+ * Тёмная тема. Баланс достигается МАЛЫМИ дельтами яркости:
+ * страница → карточка → вложенное — тонкие ступени (color-mix к карточке),
+ * рамки контейнеров приглушены (gray-800), текстовая шкала 1:1 по ролям
+ * (серые темнее светлых на одну ступень яркости, контраст AA сохраняется).
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #030712; /* gray-950 */
+    --surface: #111827; /* gray-900 */
+    --surface-2: color-mix(
+      in oklab,
+      #1f2937 55%,
+      #111827
+    ); /* gray-800 ↔ карточка */
+    --surface-3: color-mix(in oklab, #374151 45%, #111827); /* hover */
+    --line: #1f2937; /* gray-800 */
+    --line-strong: #374151; /* gray-700 */
+    --ink: #f3f4f6; /* gray-100 */
+    --ink-2: #d1d5db; /* gray-300 */
+    --ink-3: #9ca3af; /* gray-400 */
+    --ink-4: #6b7280; /* gray-500 */
+    --ink-inverse: #030712; /* gray-950 */
+    --accent: #3b82f6; /* blue-500 */
+    --accent-hover: #60a5fa; /* blue-400 */
+    --accent-2: #d8b4fe; /* purple-300 */
+    --danger: #f87171; /* red-400 */
+    --warn: #fbbf24; /* amber-400 */
+  }
+}
+
+/* Базовая типографика: читаемый размер, контрастный основной текст */
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  background-color: var(--page);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Выделение текста запрещено для кнопок, вкладок и всего обычного текста.
+ * Исключение — только поля ввода (редактирование значения).
+ */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Заблокированные элементы: курсор "недоступно"; hover-состояния им не нужны
+   (классы enabled:hover / условные hover в компонентах) */
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Анимации для прогресс-бара (порт из yt-downloader) */
+@keyframes pulse-indeterminate {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes gradient-slide {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Toast анимация */
+@keyframes fade-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out;
+}
+
+/* Скроллбар аккуратный (цвета — из токенов темы) */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-4);
+}

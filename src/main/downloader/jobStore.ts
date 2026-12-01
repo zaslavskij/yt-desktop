@@ -1,0 +1,161 @@
+/**
+ * Репозиторий задач в памяти (доменный слой) с персистом истории.
+ * CRUD + публикация изменений в jobEvents; не знает об Electron.
+ * Хранилище (порт JobStorage) подключается снаружи: статусы пишутся
+ * немедленно, прогресс — с дебаунсом (шлётся на каждую строку вывода).
+ */
+import fs from "fs";
+import { jobEvents } from "./events";
+import type { JobStorage } from "./jobStorage";
+import type { CreateJobInput, Job } from "../../shared/types";
+
+/** Дебаунс записи прогресс-обновлений (мс). */
+const SAVE_DEBOUNCE_MS = 500;
+
+/**
+ * Нормализует задачу из истории при восстановлении после перезапуска:
+ * - processing → pending: приложение убито на середине — очередь продолжит
+ *   загрузку (yt-dlp дорезает .part-файлы сам, output-шаблон стабилен);
+ * - done с пропавшим файлом → error/file_missing (файл удалён или перемещён).
+ */
+export function prepareRestoredJob(job: Job): Job {
+  if (job.status === "processing") {
+    return { ...job, status: "pending", progress: 0, speed: null };
+  }
+  if (
+    job.status === "done" &&
+    job.filePath !== null &&
+    !fs.existsSync(job.filePath)
+  ) {
+    return {
+      ...job,
+      status: "error",
+      error: "file_missing",
+      errorDetail: "Файл не найден — возможно, удалён или перемещён",
+    };
+  }
+  return job;
+}
+
+export class JobStore {
+  private readonly jobs = new Map<string, Job>();
+  private storage: JobStorage | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(storage?: JobStorage) {
+    this.storage = storage ?? null;
+  }
+
+  /** Подключает/отключает хранилище истории (персист в jobs.json). */
+  setStorage(storage: JobStorage | null): void {
+    this.storage = storage;
+  }
+
+  /**
+   * Гидратирует репозиторий из истории (при старте приложения).
+   * Задачи нормализуются prepareRestoredJob; события не публикуются —
+   * renderer получает список через jobs:list. Заменяет всё содержимое.
+   */
+  restore(jobs: Job[]): void {
+    this.jobs.clear();
+    for (const job of jobs) {
+      const prepared = prepareRestoredJob(job);
+      this.jobs.set(prepared.id, prepared);
+    }
+  }
+
+  /** Создаёт задачу и публикует событие updated. */
+  create(input: CreateJobInput): Job {
+    const job: Job = {
+      id: crypto.randomUUID(),
+      url: input.url,
+      status: "pending",
+      title: null,
+      progress: 0,
+      speed: null,
+      audioOnly: input.audioOnly,
+      videoQuality: input.videoQuality,
+      videoHeight: input.videoHeight,
+      audioQuality: input.audioQuality,
+      error: null,
+      errorDetail: null,
+      filePath: null,
+      fileName: null,
+      fileSize: null,
+      createdAt: Math.floor(Date.now() / 1000),
+    };
+    this.jobs.set(job.id, job);
+    jobEvents.emit("updated", { ...job });
+    this.saveNow();
+    return { ...job };
+  }
+
+  get(id: string): Job | undefined {
+    return this.jobs.get(id);
+  }
+
+  list(): Job[] {
+    return [...this.jobs.values()].map((j) => ({ ...j }));
+  }
+
+  /** Применяет патч и публикует событие updated. */
+  update(id: string, patch: Partial<Job>): void {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    Object.assign(job, patch);
+    jobEvents.emit("updated", { ...job });
+    // Прогресс приходит на каждую строку вывода yt-dlp — пишем с дебаунсом;
+    // всё остальное (статус, имя файла, …) — немедленно.
+    const progressOnly = Object.keys(patch).every(
+      (k) => k === "progress" || k === "speed",
+    );
+    if (progressOnly) this.scheduleSave();
+    else this.saveNow();
+  }
+
+  /** Удаляет задачу и публикует событие deleted. */
+  remove(id: string): void {
+    if (!this.jobs.delete(id)) return;
+    jobEvents.emit("deleted", id);
+    this.saveNow();
+  }
+
+  /** Первая задача в очереди (status === "pending"). */
+  nextPending(): Job | undefined {
+    return [...this.jobs.values()].find((j) => j.status === "pending");
+  }
+
+  /** Дописывает отложенный прогресс-снимок (вызывается при выходе). */
+  flush(): void {
+    if (this.saveTimer === null) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.saveNow();
+  }
+
+  /** Сохраняет полный снимок немедленно (с отменой отложенной записи). */
+  private saveNow(): void {
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (!this.storage) return;
+    try {
+      this.storage.save(this.list());
+    } catch (e) {
+      // не удалось сохранить — не блокируем работу (паттерн settings.ts)
+      console.error(
+        `[jobs] не удалось сохранить историю: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
+  /** Откладывает запись прогресс-обновлений. */
+  private scheduleSave(): void {
+    if (!this.storage || this.saveTimer !== null) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, SAVE_DEBOUNCE_MS);
+  }
+}

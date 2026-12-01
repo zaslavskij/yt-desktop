@@ -1,0 +1,24 @@
+appId: com.yt-desktop.app
+productName: YT Desktop
+afterSign: scripts/after-sign.mjs
+directories:
+  buildResources: resources
+  output: dist
+files:
+  - "!**/.vscode/*"
+  - "!src/*"
+  - "!electron.vite.config.*"
+  - "!{.eslintignore,.eslintrc.*,.prettierignore,.prettierrc.*,tailwind.config.*}"
+  - "!tsconfig*.json"
+extraResources:
+  - from: resources/bin/
+    to: bin/
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.video
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  icon: resources/icon.icns

@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # Поддерживает PR «Release vX.Y.Z» (bump версии + CHANGELOG.md).
+  # При merge этого PR создаются тег и GitHub Release с release notes.
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+
+  # Сборка macOS (dmg + zip) и публикация артефактов в GitHub Release.
+  # Сборка живёт в этом же workflow, потому что тег, созданный GITHUB_TOKEN,
+  # НЕ запускает отдельные workflow (on: push: tags / on: release молчат).
+  build:
+    name: Сборка macOS (dmg + zip)
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # evermeet.cx агрессивно rate-limit'ит (429) — бинари кэшируем.
+      - name: Кэш sidecar-бинарей
+        id: cache-bins
+        uses: actions/cache@v4
+        with:
+          path: resources/bin
+          key: bins-${{ runner.os }}-${{ hashFiles('scripts/fetch-bins.mjs') }}
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      - name: Скачивание sidecar-бинарей
+        if: steps.cache-bins.outputs.cache-hit != 'true'
+        run: npm run fetch-bins
+
+      # Apple-сертификатов нет: подпись ad-hoc через scripts/after-sign.mjs.
+      - name: Сборка приложения
+        run: npm run build:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Публикация артефактов в Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release-please.outputs.tag_name }}
+          files: |
+            dist/*.dmg
+            dist/*.zip

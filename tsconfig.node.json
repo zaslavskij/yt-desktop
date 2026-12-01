@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ESNext",
+    "lib": ["ESNext"],
+    "skipLibCheck": true,
+    "outDir": "./out/types-node",
+    "types": ["node"],
+    "paths": {
+      "@shared/*": ["./src/shared/*"]
+    },
+    "strict": true
+  },
+  "include": [
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/shared/**/*.ts",
+    "src/renderer/src/lib/errors.ts",
+    "src/renderer/src/lib/reconcileProbe.ts",
+    "src/renderer/src/lib/theme.ts",
+    "tests/**/*.ts",
+    "electron.vite.config.ts"
+  ]
+}

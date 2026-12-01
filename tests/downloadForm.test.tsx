@@ -1,0 +1,141 @@
+/**
+ * Компонентный smoke-тест формы загрузки (renderer).
+ * jsdom включается директивой — остальные тесты остаются в node.
+ * ipc мокается целиком: useProbe и stores/settings ходят в main через window.api.
+ */
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
+import DownloadForm from "@/components/DownloadForm";
+import type { AppSettings, ProbeResult } from "@shared/types";
+
+const { probeMock, settingsGetMock } = vi.hoisted(() => ({
+  probeMock: vi.fn(),
+  settingsGetMock: vi.fn(),
+}));
+
+vi.mock("@/lib/ipc", () => ({
+  ipc: {
+    jobs: { probe: (url: string) => probeMock(url) },
+    settings: {
+      get: () => settingsGetMock(),
+      set: vi.fn(),
+    },
+  },
+}));
+
+const SETTINGS: AppSettings = {
+  downloadsDir: "/tmp",
+  videoQuality: "max",
+  audioQuality: "high",
+  audioOnly: false,
+  theme: "system",
+};
+
+/** Стандартная проба: видео + аудио, три уровня качества. */
+function videoProbe(over: Partial<ProbeResult> = {}): ProbeResult {
+  return {
+    title: "Тестовое видео",
+    duration: 337,
+    hasVideo: true,
+    hasAudio: true,
+    videoOptions: [
+      { tier: "max", width: 1920, height: 1080, sizeBytes: 100_000_000 },
+      { tier: "medium", width: 1280, height: 720, sizeBytes: 50_000_000 },
+      { tier: "min", width: 640, height: 360, sizeBytes: 20_000_000 },
+    ],
+    audioOptions: ["high", "low"],
+    audioSizes: { high: 1_837_500, low: 487_500 },
+    previewUrl: "https://example.com/preview.jpg",
+    thumbnailUrl: "https://example.com/thumb.jpg",
+    ...over,
+  };
+}
+
+/** Рендерит форму, вводит URL и запускает пробу. */
+async function probeWith(result: ProbeResult) {
+  probeMock.mockResolvedValue(result);
+  render(<DownloadForm onSubmit={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Ссылка на видео"), {
+    target: { value: "https://youtube.com/watch?v=test" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Получить метаданные" }));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  settingsGetMock.mockResolvedValue(SETTINGS);
+});
+
+afterEach(cleanup);
+
+describe("DownloadForm", () => {
+  it("успешная проба: метаданные и опции качества видны без краша (регрессия белого экрана)", async () => {
+    await probeWith(videoProbe());
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    // оценка размера появляется только после готовой пробы
+    expect(screen.getByText(/95[.]4 МБ/)).toBeTruthy();
+    expect(screen.getByText("Максимальное")).toBeTruthy();
+    expect(screen.getByText("Среднее")).toBeTruthy();
+    expect(screen.getByText("Минимальное")).toBeTruthy();
+  });
+
+  it("только аудио: проба переключает форму на аудио-вкладку", async () => {
+    await probeWith(videoProbe({ hasVideo: false, videoOptions: [] }));
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    const audioTab = screen.getByRole("tab", { name: "Аудио (MP3)" });
+    // переключение вкладки делает reconcile-эффект после рендера — ждём
+    await waitFor(() =>
+      expect(audioTab.getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(screen.getByText("Качество аудио")).toBeTruthy();
+  });
+
+  it("ошибка пробы: показывается сообщение об ошибке", async () => {
+    probeMock.mockRejectedValue(new Error("probe_failed: Недоступно"));
+    render(<DownloadForm onSubmit={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Ссылка на видео"), {
+      target: { value: "https://youtube.com/watch?v=test" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Получить метаданные" }),
+    );
+    expect(await screen.findByText("Ошибка: Недоступно")).toBeTruthy();
+  });
+
+  it("превью: лучшая картинка показывается рядом с табами, не шире 40%", async () => {
+    await probeWith(videoProbe());
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    const img = screen.getByAltText("Превью видео");
+    expect(img.getAttribute("src")).toBe("https://example.com/preview.jpg");
+    // ширина ограничена 40% формы, высота — автоматическая
+    expect(img.className).toContain("max-w-[40%]");
+    expect(img.className).toContain("h-auto");
+  });
+
+  it("превью: фолбэк на thumbnail, если previewUrl нет", async () => {
+    await probeWith(videoProbe({ previewUrl: null }));
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    const img = screen.getByAltText("Превью видео");
+    expect(img.getAttribute("src")).toBe("https://example.com/thumb.jpg");
+  });
+
+  it("превью: без картинок img не рендерится", async () => {
+    await probeWith(videoProbe({ previewUrl: null, thumbnailUrl: null }));
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    expect(screen.queryByAltText("Превью видео")).toBeNull();
+  });
+
+  it("превью: битая картинка прячется по onError", async () => {
+    await probeWith(videoProbe());
+    const img = await screen.findByAltText("Превью видео");
+    fireEvent.error(img);
+    expect((img as HTMLImageElement).style.display).toBe("none");
+  });
+});

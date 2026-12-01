@@ -1,0 +1,212 @@
+/**
+ * Двухфазный запуск задач: заголовок → загрузка (доменный слой + инфраструктура yt-dlp).
+ * Не зависит от Electron: события уходят в jobEvents (см. events.ts),
+ * папка загрузок инжектируется через RunnerDeps.
+ */
+import path from "path";
+import fs from "fs";
+import type { ChildProcess } from "child_process";
+import {
+  removeJobFiles,
+  pickDownloadedFile,
+  renameDownloadedFile,
+} from "../files";
+import { buildYtdlpArgs, jsRuntimeArgs } from "./formats";
+import { parseProgressLine } from "./progress";
+import { runYtDlp } from "./ytDlp";
+import { ytdlpBin, ffmpegDir, jsRuntimeBin } from "../paths";
+import type { JobStore } from "./jobStore";
+import type { ErrorCode } from "../../shared/types";
+
+const log = (jobId: string, msg: string) =>
+  console.log(`[worker][${jobId}] ${msg}`);
+const logErr = (jobId: string, msg: string) =>
+  console.error(`[worker][${jobId}] ${msg}`);
+const sigkillDelayMs = () =>
+  Number(process.env.CANCEL_SIGKILL_DELAY_MS ?? 5000);
+
+class JobFailure extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "JobFailure";
+  }
+}
+
+type RunningJob = { proc: ChildProcess | null; cancelled: boolean };
+
+export type RunnerDeps = {
+  /** Папка загрузок (в проде — settings.downloadsDir). */
+  downloadsDir: () => string;
+};
+
+export type JobRunner = {
+  runJob: (jobId: string) => Promise<void>;
+  cancelJob: (jobId: string) => void;
+  deleteJob: (jobId: string) => void;
+};
+
+export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
+  const running = new Map<string, RunningJob>();
+
+  function cancelJob(jobId: string): void {
+    const job = store.get(jobId);
+    if (!job) return;
+    // Отмена применима только к активным задачам: done/error/cancelled
+    // не трогаем (иначе «done» превратилась бы в «cancelled»)
+    if (job.status !== "pending" && job.status !== "processing") return;
+    const r = running.get(jobId);
+    if (r) {
+      r.cancelled = true;
+      r.proc?.kill("SIGTERM");
+      setTimeout(() => {
+        try {
+          r.proc?.kill("SIGKILL");
+        } catch {
+          /* процесс уже завершился */
+        }
+      }, sigkillDelayMs());
+    }
+    store.update(jobId, { status: "cancelled", speed: null });
+    log(jobId, "cancelled");
+  }
+
+  function deleteJob(jobId: string): void {
+    const job = store.get(jobId);
+    if (!job) return;
+    if (job.status === "pending" || job.status === "processing")
+      cancelJob(jobId);
+    if (job.filePath) {
+      try {
+        fs.unlinkSync(job.filePath);
+      } catch {
+        /* файл уже удалён */
+      }
+    }
+    // Мусор yt-dlp: `${jobId}.*` (в т.ч. .part), если остался
+    removeJobFiles(deps.downloadsDir(), jobId);
+    store.remove(jobId);
+  }
+
+  async function runJob(jobId: string): Promise<void> {
+    const job = store.get(jobId);
+    if (!job) return;
+    const dlDir = deps.downloadsDir();
+
+    const rj: RunningJob = { proc: null, cancelled: false };
+    running.set(jobId, rj);
+
+    try {
+      store.update(jobId, { status: "processing" });
+      log(jobId, `processing url=${job.url}`);
+
+      // Фаза 1: заголовок
+      log(jobId, "fetching title…");
+      const titleRes = await runYtDlp(
+        ytdlpBin(),
+        [
+          "--print",
+          "%(title)s",
+          "--no-playlist",
+          ...jsRuntimeArgs(jsRuntimeBin()),
+          job.url,
+        ],
+        { onSpawn: (proc) => (rj.proc = proc) },
+      );
+      if (rj.cancelled) return;
+      if (titleRes.code !== 0) {
+        const tail = titleRes.stderrTail;
+        logErr(jobId, `title failed [exit ${titleRes.code}]: ${tail}`);
+        throw new JobFailure(
+          "title_failed",
+          `yt-dlp: не удалось получить заголовок (код ${titleRes.code})${tail ? ` — ${tail}` : ""}`,
+        );
+      }
+      const title = titleRes.stdout.trim() || jobId;
+      store.update(jobId, { title });
+
+      // Фаза 2: загрузка
+      const outputTemplate = path.join(dlDir, `${jobId}.%(ext)s`);
+      log(jobId, `downloading to ${outputTemplate}`);
+
+      const dir = ffmpegDir();
+      const rt = jsRuntimeBin();
+      const args = buildYtdlpArgs(
+        {
+          url: job.url,
+          outputTemplate,
+          audioOnly: job.audioOnly,
+          videoQuality: job.videoQuality,
+          videoHeight: job.videoHeight,
+          audioQuality: job.audioQuality,
+        },
+        dir,
+        rt,
+      );
+      const res = await runYtDlp(ytdlpBin(), args, {
+        onSpawn: (proc) => (rj.proc = proc),
+        onStdoutLine: (line) => {
+          const info = parseProgressLine(line);
+          if (!info) return;
+          store.update(jobId, { progress: info.progress, speed: info.speed });
+        },
+      });
+      if (rj.cancelled) return;
+      if (res.code !== 0) {
+        const tail = res.stderrTail;
+        logErr(
+          jobId,
+          `download failed [exit ${res.code}]: ${tail || "(пусто)"}`,
+        );
+        throw new JobFailure(
+          "download_failed",
+          `yt-dlp завершился с кодом ${res.code}${tail ? ` — ${tail}` : ""}`,
+        );
+      }
+
+      const files = fs.readdirSync(dlDir).filter((f) => f.startsWith(jobId));
+      const downloadedFile = pickDownloadedFile(files);
+      if (!downloadedFile)
+        throw new JobFailure("file_missing", "Файл не найден после загрузки");
+      // Переименовываем `${jobId}.*` в имя по заголовку;
+      // fileName — фактическое имя на диске (учитывает коллизии)
+      const filePath = renameDownloadedFile(dlDir, downloadedFile, title);
+      const fileName = path.basename(filePath);
+      const fileSize = fs.statSync(filePath).size;
+
+      log(jobId, `done — ${filePath} (${fileSize} bytes)`);
+      if (rj.cancelled) return;
+      store.update(jobId, {
+        status: "done",
+        filePath,
+        fileName,
+        fileSize,
+        progress: 100,
+        speed: null,
+      });
+    } catch (e) {
+      if (rj.cancelled) {
+        log(jobId, "cancelled during run");
+        return;
+      }
+      const code: ErrorCode =
+        e instanceof JobFailure ? e.code : "download_failed";
+      const message = e instanceof Error ? e.message : String(e);
+      logErr(jobId, `failed [${code}] — ${message}`);
+      removeJobFiles(dlDir, jobId);
+      store.update(jobId, {
+        status: "error",
+        error: code,
+        errorDetail: message,
+        speed: null,
+      });
+    } finally {
+      if (rj.cancelled) removeJobFiles(dlDir, jobId);
+      running.delete(jobId);
+    }
+  }
+
+  return { runJob, cancelJob, deleteJob };
+}
