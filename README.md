@@ -172,3 +172,15 @@ npm run test:watch  # watch mode
 ```
 
 Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление).
+
+## Релизы (semver, GitHub Actions)
+
+Релизный процесс автоматизирован через [release-please](https://github.com/googleapis/release-please):
+
+1. Изменения идут через PR с заголовком по [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `chore:` …) — по нему считается версия (semver).
+2. После мержа в `main` бот ведёт PR «Release vX.Y.Z» с bump'ом версии и `CHANGELOG.md` (release notes собираются из коммитов автоматически).
+3. Merge release-PR'а создаёт тег `vX.Y.Z` и GitHub Release; workflow `Release` собирает macOS dmg/zip и прикладывает их к релизу.
+
+Прямой push в `main` запрещён (branch rules + локальный pre-push hook). CI на каждом PR: типы, линт, формат, тесты. Подробности — [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md).
+
+Список релизов: https://github.com/zaslavskij/yt-desktop/releases

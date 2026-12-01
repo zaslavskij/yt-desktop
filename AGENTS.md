@@ -286,6 +286,27 @@ Tailwind 4 (media-query) — никаких `@custom-variant` и класса `.
 - `build/entitlements.mac.plist` — required для `build:mac` (hardened runtime)
 - `resources/icon.icns` — required для `build:mac` (генерируется `python3 scripts/gen-icon.py`)
 
+### Релизы и git-процесс (semver + GitHub Actions)
+
+История `main` сведена к единому коммиту (baseline `v0.5.0`). Дальше версии и
+release notes собирает **release-please** автоматически.
+
+- Прямой push в `main` запрещён (ruleset `protect-main` на GitHub + локальный
+  pre-push hook из `.githooks/`, включается npm-скриптом `prepare`). Всё — через
+  ветки и PR; squash-мерж; обязательный зелёный статус-чек **CI**
+- **Заголовок PR — Conventional Commits** (его валидирует workflow `PR title`,
+  squash-заголовок становится сообщением коммита и управляет bump'ом версии):
+  `feat:` → minor, `fix:` → patch, `feat!:`/`BREAKING CHANGE` → major,
+  `chore:`/`docs:`/`refactor:`/`test:`/`ci:` — без релиза. Подробности —
+  `.github/CONTRIBUTING.md`
+- Workflow `Release` (`.github/workflows/release.yml`): job `release-please`
+  ведёт PR «Release vX.Y.Z» (bump в `package.json` + `CHANGELOG.md`); merge
+  этого PR создаёт тег и GitHub Release с notes. Job `build` собирает macOS
+  dmg/zip (кэш `resources/bin/` против rate-limit'а evermeet.cx) и прикладывает
+  артефакты к Release. Версию руками не поднимаем!
+- Конфиг semver — `release-please-config.json` + `.release-please-manifest.json`
+  (версия `0.5.0` соответствует baseline-тегу)
+
 ### Тесты
 
 ```bash
