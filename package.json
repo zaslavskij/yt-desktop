@@ -2,6 +2,7 @@
   "name": "yt-desktop",
   "version": "0.5.0",
   "description": "Десктопный загрузчик видео (yt-dlp + ffmpeg)",
+  "license": "MIT",
   "main": "./out/main/index.js",
   "repository": {
     "type": "git",
