@@ -2,7 +2,7 @@
  * IPC-слой (delivery): типизированные обработчики на базе IpcChannels,
  * трансляция событий задач в окна. Валидация входных данных — zod.
  */
-import { ipcMain, dialog, shell, BrowserWindow } from "electron";
+import { app, ipcMain, dialog, shell, BrowserWindow } from "electron";
 import { z } from "zod";
 import {
   createJob,
@@ -13,6 +13,7 @@ import {
 } from "./downloader/worker";
 import { jobEvents } from "./downloader/events";
 import { getSettings, updateSettings } from "./settings";
+import { messages } from "../shared/i18n";
 import {
   IpcError,
   createJobSchema,
@@ -40,8 +41,13 @@ function safeHandle<C extends keyof IpcChannels>(
     } catch (e) {
       if (e instanceof IpcError) throw new Error(`${e.code}: ${e.message}`);
       if (e instanceof z.ZodError) {
-        const msg = e.issues.map((i) => i.message).join("; ");
-        throw new Error(`invalid_input: ${msg || "Некорректные данные"}`);
+        // Сообщения zod — стабильные ключи («invalid_url», …), переводим
+        // их по текущему языку; неизвестные ключи уходят как есть.
+        const m = messages(getSettings().language);
+        const msg = e.issues
+          .map((i) => m.inputErrors[i.message] ?? i.message)
+          .join("; ");
+        throw new Error(`invalid_input: ${msg || m.invalidInputFallback}`);
       }
       throw new Error(`unknown: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -114,4 +120,8 @@ export function registerIpc(): void {
   safeHandle("settings:set", (_event, data) => {
     return updateSettings(settingsPatchSchema.parse(data));
   });
+
+  /* ---------- app ---------- */
+
+  safeHandle("app:version", () => app.getVersion());
 }

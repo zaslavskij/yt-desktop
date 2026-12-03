@@ -53,6 +53,10 @@ const api = {
     set: (patch: IpcChannels["settings:set"]["input"]) =>
       invoke("settings:set", patch),
   },
+  /* app */
+  app: {
+    version: () => invoke("app:version"),
+  },
 } as const;
 
 contextBridge.exposeInMainWorld("api", api);

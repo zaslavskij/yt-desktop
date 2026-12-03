@@ -2,10 +2,13 @@ import { useEffect, useRef, useCallback } from "react";
 import { ipc } from "@/lib/ipc";
 import { useJobsStore } from "@/stores/jobs";
 import { useSettingsStore } from "@/stores/settings";
+import { useMessages } from "@/hooks/useMessages";
 import DownloadForm from "@/components/DownloadForm";
 import { JobsTable } from "@/components/JobsTable";
 import { EmptyState } from "@/components/EmptyState";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { LanguageSelect } from "@/components/LanguageSelect";
+import { AppFooter } from "@/components/AppFooter";
 
 export default function App() {
   const {
@@ -18,13 +21,20 @@ export default function App() {
     removeJob,
   } = useJobsStore();
   const loadSettings = useSettingsStore((s) => s.load);
+  const language = useSettingsStore((s) => s.language);
+  const m = useMessages();
   const downloadsRef = useRef<HTMLElement>(null);
 
-  // Загрузить задачи и настройки (в т.ч. тему) при старте
+  // Загрузить задачи и настройки (в т.ч. тему и язык) при старте
   useEffect(() => {
     fetchJobs();
     loadSettings();
   }, [fetchJobs, loadSettings]);
+
+  // Язык документа — для скринридеров и :lang-селекторов
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   // Подписка на обновления из main-процесса
   useEffect(() => {
@@ -53,9 +63,12 @@ export default function App() {
       <header className="mb-8 flex items-start justify-between">
         <div>
           <h1 className="text-ink text-2xl font-bold">YT Desktop</h1>
-          <p className="text-ink-3 mt-1 text-sm">Загрузчик видео</p>
+          <p className="text-ink-3 mt-1 text-sm">{m.app.tagline}</p>
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <LanguageSelect />
+        </div>
       </header>
 
       <section className="border-line bg-surface mb-8 rounded-xl border p-6 shadow-sm">
@@ -67,7 +80,9 @@ export default function App() {
         tabIndex={-1}
         className="scroll-mt-8 outline-none"
       >
-        <h2 className="text-ink mb-6 text-lg font-semibold">Загрузки</h2>
+        <h2 className="text-ink mb-6 text-lg font-semibold">
+          {m.app.downloadsTitle}
+        </h2>
         {jobs.length === 0 ? (
           <EmptyState />
         ) : (
@@ -79,6 +94,8 @@ export default function App() {
           />
         )}
       </section>
+
+      <AppFooter />
     </div>
   );
 }

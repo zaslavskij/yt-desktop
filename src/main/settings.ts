@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import { settingsPatchSchema } from "../shared/types";
 import type { AppSettings, SettingsPatch } from "../shared/types";
+import { detectLanguage } from "../shared/i18n";
 import { defaultDownloadsDir } from "./paths";
 
 function defaults(): AppSettings {
@@ -16,6 +17,9 @@ function defaults(): AppSettings {
     audioQuality: "high",
     audioOnly: false,
     theme: "system",
+    // Язык по умолчанию — из системной локали (ru → русский, иначе английский);
+    // сохранённое значение из settings.json перекрывает дефолт при загрузке.
+    language: detectLanguage(app.getLocale()),
   };
 }
 

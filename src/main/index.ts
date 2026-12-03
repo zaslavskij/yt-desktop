@@ -35,12 +35,14 @@ app.whenReady().then(() => {
   // история задач персистится в userData/jobs.json (см. jobStorage.ts)
   initWorker({
     downloadsDir: () => getSettings().downloadsDir,
+    // Язык строк доменного слоя (ошибки yt-dlp и т. п.) — из настроек
+    language: () => getSettings().language,
     storage: createFileJobStorage(
       path.join(app.getPath("userData"), "jobs.json"),
     ),
   });
   registerIpc();
-  initNotifications();
+  initNotifications(() => getSettings().language);
   createWindow();
 
   app.on("activate", () => {

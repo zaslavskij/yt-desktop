@@ -6,8 +6,9 @@
  */
 import fs from "fs";
 import { jobEvents } from "./events";
+import { messages } from "../../shared/i18n";
 import type { JobStorage } from "./jobStorage";
-import type { CreateJobInput, Job } from "../../shared/types";
+import type { CreateJobInput, Job, Language } from "../../shared/types";
 
 /** Дебаунс записи прогресс-обновлений (мс). */
 const SAVE_DEBOUNCE_MS = 500;
@@ -17,8 +18,9 @@ const SAVE_DEBOUNCE_MS = 500;
  * - processing → pending: приложение убито на середине — очередь продолжит
  *   загрузку (yt-dlp дорезает .part-файлы сам, output-шаблон стабилен);
  * - done с пропавшим файлом → error/file_missing (файл удалён или перемещён).
+ * Язык errorDetail — параметр (дефолт «ru» — для тестов и обратной совместимости).
  */
-export function prepareRestoredJob(job: Job): Job {
+export function prepareRestoredJob(job: Job, lang: Language = "ru"): Job {
   if (job.status === "processing") {
     return { ...job, status: "pending", progress: 0, speed: null };
   }
@@ -31,7 +33,7 @@ export function prepareRestoredJob(job: Job): Job {
       ...job,
       status: "error",
       error: "file_missing",
-      errorDetail: "Файл не найден — возможно, удалён или перемещён",
+      errorDetail: messages(lang).domain.fileMissingDetail,
     };
   }
   return job;
@@ -56,10 +58,10 @@ export class JobStore {
    * Задачи нормализуются prepareRestoredJob; события не публикуются —
    * renderer получает список через jobs:list. Заменяет всё содержимое.
    */
-  restore(jobs: Job[]): void {
+  restore(jobs: Job[], lang: Language = "ru"): void {
     this.jobs.clear();
     for (const job of jobs) {
-      const prepared = prepareRestoredJob(job);
+      const prepared = prepareRestoredJob(job, lang);
       this.jobs.set(prepared.id, prepared);
     }
   }

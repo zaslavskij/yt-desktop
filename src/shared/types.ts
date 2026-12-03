@@ -46,6 +46,13 @@ export type AudioQuality = (typeof AUDIO_QUALITIES)[number];
 export const THEMES = ["light", "dark", "system"] as const;
 export type Theme = (typeof THEMES)[number];
 
+/**
+ * Языки интерфейса. По умолчанию выбирается по системной локали:
+ * ru → русский, всё остальное → английский (см. detectLanguage).
+ */
+export const LANGUAGES = ["ru", "en"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 /** Все принимаемые значения качества видео, включая легаси из старых версий. */
 const VIDEO_QUALITY_ALIASES: Record<string, VideoQuality> = {
   max: "max",
@@ -137,14 +144,18 @@ export type AppSettings = {
   audioQuality: AudioQuality;
   audioOnly: boolean;
   theme: Theme;
+  /** Язык интерфейса (сохраняется в settings.json; дефолт — по системной локали). */
+  language: Language;
 };
 
 /* ------------------------------------------------------------------ */
 /*  Zod-схемы для IPC-валидации                                       */
 /* ------------------------------------------------------------------ */
 
+// Сообщения zod-схем — стабильные ключи («invalid_url», «empty_path»):
+// переводятся в ipc.ts (safeHandle) по текущему языку через каталог i18n.
 export const createJobSchema = z.object({
-  url: z.string().url("Некорректная ссылка"),
+  url: z.string().url("invalid_url"),
   audioOnly: z.boolean().default(false),
   videoQuality: videoQualitySchema.default("max"),
   videoHeight: z.number().int().positive().nullable().default(null),
@@ -154,16 +165,17 @@ export const createJobSchema = z.object({
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 
 export const probeSchema = z.object({
-  url: z.string().url("Некорректная ссылка"),
+  url: z.string().url("invalid_url"),
 });
 
 /** Частичный патч настроек (settings:set и загрузка из settings.json). */
 export const settingsPatchSchema = z.object({
-  downloadsDir: z.string().min(1, "Путь не может быть пустым").optional(),
+  downloadsDir: z.string().min(1, "empty_path").optional(),
   videoQuality: videoQualitySchema.optional(),
   audioQuality: z.enum(AUDIO_QUALITIES).optional(),
   audioOnly: z.boolean().optional(),
   theme: z.enum(THEMES).optional(),
+  language: z.enum(LANGUAGES).optional(),
 });
 
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
@@ -227,6 +239,9 @@ export type IpcChannels = {
   /* settings */
   "settings:get": { input: void; output: AppSettings };
   "settings:set": { input: Partial<AppSettings>; output: AppSettings };
+
+  /* app */
+  "app:version": { input: void; output: string };
 };
 
 /** Типы событий main → renderer (ipcRenderer.on). */

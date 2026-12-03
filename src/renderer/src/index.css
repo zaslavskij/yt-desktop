@@ -128,6 +128,40 @@ button:disabled,
   cursor: not-allowed;
 }
 
+/*
+ * Плавное переключение темы: цвета перетекают через transition.
+ * Класс theme-anim включается ТОЛЬКО на время смены темы
+ * (см. setTheme в stores/settings.ts), чтобы глобальный transition
+ * не мешал обычным hover-переходам. !important — чтобы существующие
+ * transition-colors/transition-all у кнопок не удваивали сглаживание.
+ * Псевдоэлемент скроллбара указан отдельно: *::before/::after его не покрывают.
+ */
+html.theme-anim,
+html.theme-anim *,
+html.theme-anim *::before,
+html.theme-anim *::after,
+html.theme-anim ::-webkit-scrollbar-thumb {
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    color 0.3s ease,
+    fill 0.3s ease,
+    stroke 0.3s ease,
+    outline-color 0.3s ease,
+    box-shadow 0.3s ease !important;
+}
+
+/* Уважаем настройку доступности: без анимации */
+@media (prefers-reduced-motion: reduce) {
+  html.theme-anim,
+  html.theme-anim *,
+  html.theme-anim *::before,
+  html.theme-anim *::after,
+  html.theme-anim ::-webkit-scrollbar-thumb {
+    transition: none !important;
+  }
+}
+
 /* Анимации для прогресс-бара (порт из yt-downloader) */
 @keyframes pulse-indeterminate {
   0%,

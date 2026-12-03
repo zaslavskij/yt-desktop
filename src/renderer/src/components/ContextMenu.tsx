@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useMessages } from "@/hooks/useMessages";
 
 interface ContextMenuProps {
   x: number;
@@ -19,6 +20,7 @@ export function ContextMenu({
   onPaste,
   onClear,
 }: ContextMenuProps) {
+  const m = useMessages();
   useEffect(() => {
     // ВАЖНО: слушатель в bubble-фазе (без capture) — иначе onClick пунктов
     // не сработает (меню удаляется из DOM до обработки клика).
@@ -55,7 +57,7 @@ export function ContextMenu({
           <rect x="8" y="2" width="8" height="4" rx="1" />
           <path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2" />
         </svg>
-        Вставить
+        {m.contextMenu.paste}
       </button>
       <button
         type="button"
@@ -74,7 +76,7 @@ export function ContextMenu({
           <path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2" />
           <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
         </svg>
-        Очистить
+        {m.contextMenu.clear}
       </button>
     </div>
   );

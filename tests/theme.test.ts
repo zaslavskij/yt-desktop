@@ -1,13 +1,10 @@
 /**
- * Чистая логика темы интерфейса: цикл переключения и метки.
+ * Чистая логика темы интерфейса: цикл переключения.
+ * Метки тем (light/dark/system) живут в каталоге i18n — их покрывает
+ * tests/i18n.test.ts (полнота подписей для каждой темы).
  */
 import { describe, it, expect } from "vitest";
-import {
-  nextTheme,
-  THEME_ORDER,
-  THEME_LABELS,
-} from "../src/renderer/src/lib/theme";
-import type { Theme } from "../src/shared/types";
+import { nextTheme, THEME_ORDER } from "../src/renderer/src/lib/theme";
 
 describe("theme", () => {
   it("цикл переключения: light → dark → system → light", () => {
@@ -18,11 +15,5 @@ describe("theme", () => {
 
   it("порядок цикла покрывает все темы", () => {
     expect([...THEME_ORDER].sort()).toEqual(["dark", "light", "system"]);
-  });
-
-  it("метки определены для каждой темы", () => {
-    for (const t of THEME_ORDER as Theme[]) {
-      expect(THEME_LABELS[t]).toBeTruthy();
-    }
   });
 });

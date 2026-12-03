@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatBytes } from "@/lib/format";
+import { useMessages } from "@/hooks/useMessages";
 
 export type QualityOption<T extends string> = {
   value: T;
@@ -33,6 +34,7 @@ export function QualityOptionList<T extends string>({
   disabledToast,
   onSelect,
 }: QualityOptionListProps<T>): ReactNode {
+  const m = useMessages();
   const optionClass = (isSelected: boolean) => {
     if (disabled)
       return "cursor-not-allowed border-line bg-surface-2 text-ink-4";
@@ -71,7 +73,7 @@ export function QualityOptionList<T extends string>({
             {opt.hint && <span className="text-ink-3">· {opt.hint}</span>}
             {opt.sizeBytes != null && (
               <span className="text-ink-2 ml-auto text-sm font-medium">
-                ~{formatBytes(opt.sizeBytes)}
+                ~{formatBytes(opt.sizeBytes, m)}
               </span>
             )}
           </label>

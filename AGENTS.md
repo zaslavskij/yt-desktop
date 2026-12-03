@@ -18,7 +18,9 @@
 
 ```
 src/
-├── shared/types.ts          — типы Job, ErrorCode, IPC-контракт, Zod-схемы, IpcError
+├── shared/
+│   ├── types.ts             — типы Job, ErrorCode, Language, IPC-контракт, Zod-схемы, IpcError
+│   └── i18n/                — каталоги сообщений (ru.ts, en.ts), messages(), detectLanguage()
 ├── main/                    — main-процесс Electron
 │   ├── index.ts             — BrowserWindow, lifecycle, initWorker
 │   ├── ipc.ts               — типизированные ipcMain.handle (IpcChannels, zod)
@@ -42,11 +44,11 @@ src/
     ├── main.tsx             — entry point
     ├── index.css            — @import "tailwindcss" (ДОЛЖЕН быть первой строкой!)
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar, EmptyState
-    │   │                      ContextMenu, QualityOptionList
+    │   │                      ContextMenu, QualityOptionList, ThemeToggle, LanguageSelect, AppFooter
     │   └── ui/              — Button, Input, Spinner, Toast, ErrorBoundary (базовые компоненты)
-    ├── hooks/               — useProbe (проба метаданных), useToast
+    ├── hooks/               — useProbe (проба метаданных), useToast, useMessages (каталог i18n)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
-    └── lib/                 — ipc.ts (window.api), format.ts (форматтеры), labels.ts (подписи),
+    └── lib/                 — ipc.ts (window.api), format.ts (форматтеры), theme.ts (цикл темы),
                                errors.ts (разбор ошибок IPC), reconcileProbe.ts (форма ↔ форматы)
 ```
 
@@ -64,6 +66,7 @@ src/
 | `files:pickDir`                 | renderer → main | Диалог выбора папки                      |
 | `files:reveal`                  | renderer → main | Показать файл в Finder                   |
 | `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality)        |
+| `app:version`                   | renderer → main | Номер версии приложения                  |
 | `jobs:updated`                  | main → renderer | Обновление задачи (включая прогресс)     |
 | `jobs:deleted`                  | main → renderer | Задача удалена (id)                      |
 
@@ -254,7 +257,37 @@ Tailwind 4 (media-query) — никаких `@custom-variant` и класса `.
 
 Переключатель — `ThemeToggle.tsx` (иконка в правом верхнем углу шапки): клик циклически меняет
 тему (light → dark → system), выбор персистится в `settings.json`. Чистая логика цикла —
-`lib/theme.ts` (`nextTheme`, `THEME_LABELS`), покрыта тестами (`tests/theme.test.ts`).
+`lib/theme.ts` (`nextTheme`), покрыта тестами (`tests/theme.test.ts`); метки тем — в каталоге i18n.
+
+**Плавное переключение — transition-окно классом `theme-anim`.** Цвета перетекают через CSS
+`transition` на цветовых свойствах (`background-color`, `color`, `border-color`, `fill`, `stroke`,
+`box-shadow`): `setTheme` (`stores/settings.ts`) добавляет класс `theme-anim` на `<html>` **до**
+IPC (media-query переключается асинхронно — transition должен быть активен в момент смены
+значений переменных) и снимает через 400 мс. Правило в `index.css` — с `!important`, иначе
+`transition-colors` у кнопок перебивают его и дают двойное сглаживание. `prefers-reduced-motion`
+отключает анимацию; старт приложения не анимируется (класс включается только по клику);
+фоновая смена системной темы macOS остаётся мгновенной (окно не открыто).
+
+#### Интернационализация: каталоги `shared/i18n`, язык в настройках
+
+Языки — `ru` / `en` (поле `language` в `AppSettings`, персист в `settings.json`). Дефолт —
+`detectLanguage(app.getLocale())`: `ru*` → русский, всё остальное (en и неизвестные локали) →
+английский; сохранённое значение приоритетнее. В renderer начальное значение —
+`detectLanguage(navigator.language)`, чтобы не было вспышки чужого языка до `settings:get`.
+
+Каталоги сообщений — `src/shared/i18n/` (общие для main и renderer): `ru.ts` — источник истины
+(`export type Messages = typeof ru`), `en.ts` типизируется по `Messages` — компилятор требует
+полный паритет ключей и сигнатур интерполяции (шаблоны — типизированные функции, например
+`theme.title(cur, next)`). Renderer берёт каталог хуком `useMessages()` (`hooks/useMessages.ts`,
+реактивно к `settings.language`); в компонентах **нет** захардкоженных строк — только `m.*`.
+Переключатель — `LanguageSelect.tsx` (дропдаун правее `ThemeToggle`, названия — эндонимы
+«Русский»/«English», выбор персистится сразу через `settings:set`).
+
+Main: язык инжектируется DI-паттерном `downloadsDir` — `initWorker({ language: () => getSettings().language })`
+(шаблоны ошибок yt-dlp и `errorDetail` в `jobRunner`/`jobStore`/`worker`) и `initNotifications(getLang)`
+для оповещений; дефолт зависимостей — `ru` (тесты домена пишутся на русском). Сообщения zod-схем —
+стабильные ключи (`invalid_url`, `empty_path`), переводятся в `safeHandle` (ipc.ts) по текущему языку.
+`formatBytes`/`formatDate` принимают каталог (`Messages`) — единицы (КБ/МБ) и локаль даты берутся из него.
 
 #### Выделение текста запрещено (user-select)
 
@@ -310,8 +343,8 @@ release notes собирает **release-please** автоматически.
 ### Тесты
 
 ```bash
-npm test            # vitest run — 126 тестов
+npm test            # vitest run — 140 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»).
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`).

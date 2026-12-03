@@ -1,12 +1,14 @@
 import type { Job } from "@shared/types";
+import { useMessages } from "@/hooks/useMessages";
 
 export function JobProgressBar({ job }: { job: Job }) {
+  const m = useMessages();
   const isPending = job.status === "pending";
 
   const label = isPending
-    ? "В очереди"
+    ? m.job.queued
     : job.progress === 100
-      ? "Обработка…"
+      ? m.job.processing
       : `${job.progress}%`;
 
   return (

@@ -1,13 +1,14 @@
 /** Форматирование размеров, дат и длительности для отображения. */
+import type { Messages } from "@shared/i18n";
 
-export function formatBytes(bytes: number | null): string {
+export function formatBytes(bytes: number | null, m: Messages): string {
   if (!bytes) return "—";
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${m.format.kb}`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} ${m.format.mb}`;
 }
 
-export function formatDate(unixSec: number): string {
-  return new Date(unixSec * 1000).toLocaleString("ru-RU", {
+export function formatDate(unixSec: number, m: Messages): string {
+  return new Date(unixSec * 1000).toLocaleString(m.format.locale, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
