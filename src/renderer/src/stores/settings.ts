@@ -4,7 +4,9 @@ import type {
   VideoQuality,
   AudioQuality,
   Theme,
+  Language,
 } from "@shared/types";
+import { detectLanguage } from "@shared/i18n";
 import { ipc } from "@/lib/ipc";
 
 /**
@@ -19,7 +21,11 @@ type SettingsState = AppSettings & {
   setAudioQuality: (q: AudioQuality) => Promise<void>;
   setAudioOnly: (v: boolean) => Promise<void>;
   setTheme: (t: Theme) => Promise<void>;
+  setLanguage: (l: Language) => Promise<void>;
 };
+
+/** Таймер снятия transition-окна темы (защита от быстрых кликов). */
+let themeAnimTimer: number | undefined;
 
 export const useSettingsStore = create<SettingsState>()((set) => ({
   downloadsDir: "",
@@ -27,6 +33,11 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   audioQuality: "high",
   audioOnly: false,
   theme: "system",
+  // Начальное значение — из локали renderer (без вспышки чужого языка
+  // до загрузки настроек); затем перекрывается load() из settings.json
+  language: detectLanguage(
+    typeof navigator !== "undefined" ? navigator.language : undefined,
+  ),
   loaded: false,
 
   load: async () => {
@@ -55,7 +66,23 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   },
 
   setTheme: async (t) => {
+    // Плавное переключение темы: включаем transition-окно ДО IPC — тема
+    // применяется в main через nativeTheme, media-query переключается
+    // асинхронно, поэтому transition должен быть активен в момент смены
+    // значений CSS-переменных. Снимаем класс через 400 мс (с запасом
+    // поверх анимации в 300 мс).
+    const root = document.documentElement;
+    root.classList.add("theme-anim");
+    window.clearTimeout(themeAnimTimer);
     const s = await ipc.settings.set({ theme: t });
+    set(s);
+    themeAnimTimer = window.setTimeout(() => {
+      root.classList.remove("theme-anim");
+    }, 400);
+  },
+
+  setLanguage: async (l) => {
+    const s = await ipc.settings.set({ language: l });
     set(s);
   },
 }));

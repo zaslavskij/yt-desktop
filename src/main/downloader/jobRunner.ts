@@ -15,8 +15,9 @@ import { buildYtdlpArgs, jsRuntimeArgs } from "./formats";
 import { parseProgressLine } from "./progress";
 import { runYtDlp } from "./ytDlp";
 import { ytdlpBin, ffmpegDir, jsRuntimeBin } from "../paths";
+import { messages } from "../../shared/i18n";
 import type { JobStore } from "./jobStore";
-import type { ErrorCode } from "../../shared/types";
+import type { ErrorCode, Language } from "../../shared/types";
 
 const log = (jobId: string, msg: string) =>
   console.log(`[worker][${jobId}] ${msg}`);
@@ -40,6 +41,8 @@ type RunningJob = { proc: ChildProcess | null; cancelled: boolean };
 export type RunnerDeps = {
   /** Папка загрузок (в проде — settings.downloadsDir). */
   downloadsDir: () => string;
+  /** Язык строк ошибок (в проде — settings.language). */
+  language: () => Language;
 };
 
 export type JobRunner = {
@@ -94,6 +97,8 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
     const job = store.get(jobId);
     if (!job) return;
     const dlDir = deps.downloadsDir();
+    // Каталог сообщений на языке из настроек (шаблоны ошибок yt-dlp)
+    const m = messages(deps.language());
 
     const rj: RunningJob = { proc: null, cancelled: false };
     running.set(jobId, rj);
@@ -121,7 +126,7 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
         logErr(jobId, `title failed [exit ${titleRes.code}]: ${tail}`);
         throw new JobFailure(
           "title_failed",
-          `yt-dlp: не удалось получить заголовок (код ${titleRes.code})${tail ? ` — ${tail}` : ""}`,
+          m.domain.titleFailed(titleRes.code, tail),
         );
       }
       const title = titleRes.stdout.trim() || jobId;
@@ -162,14 +167,14 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
         );
         throw new JobFailure(
           "download_failed",
-          `yt-dlp завершился с кодом ${res.code}${tail ? ` — ${tail}` : ""}`,
+          m.domain.ytdlpExit(res.code, tail),
         );
       }
 
       const files = fs.readdirSync(dlDir).filter((f) => f.startsWith(jobId));
       const downloadedFile = pickDownloadedFile(files);
       if (!downloadedFile)
-        throw new JobFailure("file_missing", "Файл не найден после загрузки");
+        throw new JobFailure("file_missing", m.domain.fileMissing);
       // Переименовываем `${jobId}.*` в имя по заголовку;
       // fileName — фактическое имя на диске (учитывает коллизии)
       const filePath = renameDownloadedFile(dlDir, downloadedFile, title);

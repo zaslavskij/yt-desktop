@@ -11,12 +11,17 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-desktop-settings-"));
 const settingsFile = path.join(tmpDir, "settings.json");
 
 /** Мок nativeTheme: фиксирует присвоенный themeSource для ассертов. */
-const { nativeThemeMock } = vi.hoisted(() => ({
+const { nativeThemeMock, localeHolder } = vi.hoisted(() => ({
   nativeThemeMock: { themeSource: "system" as string },
+  /** Системная локаль (app.getLocale) — меняется в тестах детекта языка. */
+  localeHolder: { locale: "ru-RU" },
 }));
 
 vi.mock("electron", () => ({
-  app: { getPath: () => tmpDir },
+  app: {
+    getPath: () => tmpDir,
+    getLocale: () => localeHolder.locale,
+  },
   nativeTheme: nativeThemeMock,
 }));
 
@@ -28,6 +33,7 @@ async function freshSettings() {
 
 afterEach(() => {
   fs.rmSync(settingsFile, { force: true });
+  localeHolder.locale = "ru-RU";
 });
 
 describe("settings", () => {
@@ -40,6 +46,7 @@ describe("settings", () => {
       audioQuality: "high",
       audioOnly: false,
       theme: "system",
+      language: "ru",
     });
     expect(getSettings()).toEqual(s);
   });
@@ -62,6 +69,7 @@ describe("settings", () => {
       audioQuality: "low",
       audioOnly: true,
       theme: "dark",
+      language: "ru",
     });
   });
 
@@ -100,5 +108,35 @@ describe("settings", () => {
   it("некорректный патч → ZodError", async () => {
     const { updateSettings } = await freshSettings();
     expect(() => updateSettings({ downloadsDir: "" })).toThrow();
+  });
+
+  it("язык по умолчанию: русская локаль → ru", async () => {
+    localeHolder.locale = "ru";
+    const { loadSettings } = await freshSettings();
+    expect(loadSettings().language).toBe("ru");
+  });
+
+  it("язык по умолчанию: en и прочие локали → en", async () => {
+    for (const locale of ["en-US", "en", "de-DE", "fr-FR"]) {
+      localeHolder.locale = locale;
+      const { loadSettings } = await freshSettings();
+      expect(loadSettings().language, locale).toBe("en");
+    }
+  });
+
+  it("сохранённый язык приоритетнее системной локали", async () => {
+    localeHolder.locale = "ru-RU";
+    fs.writeFileSync(settingsFile, JSON.stringify({ language: "en" }));
+    const { loadSettings } = await freshSettings();
+    expect(loadSettings().language).toBe("en");
+  });
+
+  it("language сохраняется в settings.json", async () => {
+    const { loadSettings, updateSettings } = await freshSettings();
+    loadSettings();
+    const s = updateSettings({ language: "en" });
+    expect(s.language).toBe("en");
+    const raw = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    expect(raw.language).toBe("en");
   });
 });

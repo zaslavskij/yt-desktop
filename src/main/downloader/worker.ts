@@ -12,6 +12,7 @@ import { jsRuntimeArgs, summarizeFormats } from "./formats";
 import { runYtDlp } from "./ytDlp";
 import { ytdlpBin, jsRuntimeBin } from "../paths";
 import { IpcError } from "../../shared/types";
+import { messages } from "../../shared/i18n";
 import type { CreateJobInput, Job, ProbeResult } from "../../shared/types";
 
 export type WorkerDeps = RunnerDeps & {
@@ -24,6 +25,8 @@ export type WorkerApi = {
   listJobs: () => Job[];
   cancelJob: (id: string) => void;
   deleteJob: (id: string) => void;
+  /** Проба метаданных URL без скачивания (yt-dlp -J). */
+  probeUrl: (url: string) => Promise<ProbeResult>;
   /** Дописывает отложенную историю задач (вызывается при выходе из приложения). */
   flush: () => void;
   /** Подключает зависимости (вызывается один раз при старте приложения). */
@@ -34,6 +37,9 @@ export type WorkerApi = {
 export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
   const deps: WorkerDeps = {
     downloadsDir: () => path.join(process.env.HOME ?? "", "Downloads"),
+    // Язык строк ошибок по умолчанию — русский (в проде инжектируется
+    // из настроек через initWorker, как и downloadsDir)
+    language: () => "ru",
     ...next,
   };
   const store = new JobStore();
@@ -45,7 +51,7 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
   const hydrate = (): void => {
     if (hydrated || !deps.storage) return;
     hydrated = true;
-    store.restore(deps.storage.load());
+    store.restore(deps.storage.load(), deps.language());
   };
 
   // История задач + авто-продолжение восстановленных pending-задач
@@ -62,6 +68,31 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
     listJobs: () => store.list(),
     cancelJob: runner.cancelJob,
     deleteJob: runner.deleteJob,
+    probeUrl: async (url) => {
+      // Каталог сообщений на языке из настроек (шаблоны ошибок yt-dlp)
+      const m = messages(deps.language());
+      const bin = ytdlpBin();
+      const res = await runYtDlp(bin, [
+        "-J",
+        "--no-playlist",
+        ...jsRuntimeArgs(jsRuntimeBin()),
+        url,
+      ]);
+      if (res.code !== 0) {
+        throw new IpcError(
+          "probe_failed",
+          m.domain.probeExit(res.code, res.stderrTail),
+        );
+      }
+      try {
+        return summarizeFormats(JSON.parse(res.stdout));
+      } catch (e) {
+        throw new IpcError(
+          "probe_failed",
+          m.domain.parseMetadata((e as Error).message),
+        );
+      }
+    },
     flush: () => store.flush(),
     init: (patch) => {
       Object.assign(deps, patch);
@@ -92,26 +123,4 @@ export function flushJobs(): void {
 }
 
 /** Проба метаданных URL без скачивания (yt-dlp -J). */
-export async function probeUrl(url: string): Promise<ProbeResult> {
-  const bin = ytdlpBin();
-  const res = await runYtDlp(bin, [
-    "-J",
-    "--no-playlist",
-    ...jsRuntimeArgs(jsRuntimeBin()),
-    url,
-  ]);
-  if (res.code !== 0) {
-    throw new IpcError(
-      "probe_failed",
-      `yt-dlp -J завершился с кодом ${res.code}${res.stderrTail ? ` — ${res.stderrTail}` : ""}`,
-    );
-  }
-  try {
-    return summarizeFormats(JSON.parse(res.stdout));
-  } catch (e) {
-    throw new IpcError(
-      "probe_failed",
-      `Не удалось разобрать метаданные: ${(e as Error).message}`,
-    );
-  }
-}
+export const probeUrl = defaultWorker.probeUrl;

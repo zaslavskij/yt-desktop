@@ -113,6 +113,21 @@ describe("notificationFor", () => {
     });
   });
 
+  it("en: done → «Download complete»", async () => {
+    const { notificationFor } = await fresh();
+    expect(
+      notificationFor(
+        "processing",
+        makeJob({ status: "done", filePath: "/tmp/a.mp4", fileName: "a.mp4" }),
+        "en",
+      ),
+    ).toEqual({
+      title: "Download complete",
+      body: "Мой ролик",
+      action: { type: "reveal", filePath: "/tmp/a.mp4" },
+    });
+  });
+
   it("незавершённые статусы → null", async () => {
     const { notificationFor } = await fresh();
     expect(notificationFor(undefined, makeJob({ status: "pending" }))).toBe(

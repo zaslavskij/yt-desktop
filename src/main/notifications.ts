@@ -10,7 +10,8 @@
  */
 import { Notification, BrowserWindow, shell } from "electron";
 import { jobEvents } from "./downloader/events";
-import type { Job, JobStatus } from "../shared/types";
+import { messages } from "../shared/i18n";
+import type { Job, JobStatus, Language } from "../shared/types";
 
 /** Максимальная длина тела оповещения (длинные ошибки обрезаем). */
 const MAX_BODY = 200;
@@ -37,11 +38,13 @@ function truncate(text: string, max: number): string {
 export function notificationFor(
   prev: JobStatus | undefined,
   job: Job,
+  lang: Language = "ru",
 ): NotificationPayload | null {
+  const m = messages(lang);
   if (prev === job.status) return null;
   if (job.status === "done") {
     return {
-      title: "Загрузка завершена",
+      title: m.notifications.doneTitle,
       body: truncate(job.title ?? job.fileName ?? job.url, MAX_BODY),
       action: job.filePath
         ? { type: "reveal", filePath: job.filePath }
@@ -50,7 +53,7 @@ export function notificationFor(
   }
   if (job.status === "error") {
     return {
-      title: "Ошибка загрузки",
+      title: m.notifications.errorTitle,
       body: truncate(job.errorDetail ?? job.url, MAX_BODY),
       action: { type: "focus" },
     };
@@ -85,15 +88,19 @@ function showNotification(payload: NotificationPayload): void {
 
 let wired = false;
 
-/** Подписывается на события задач и показывает оповещения (вызывается один раз). */
-export function initNotifications(): void {
+/**
+ * Подписывается на события задач и показывает оповещения (вызывается один раз).
+ * Язык оповещений берётся из getLang на момент события (в проде — настройка
+ * языка из settings.json, инжекция как у initWorker; дефолт — русский).
+ */
+export function initNotifications(getLang: () => Language = () => "ru"): void {
   if (wired) return;
   wired = true;
   const lastStatus = new Map<string, JobStatus>();
   jobEvents.on("updated", (job) => {
     const prev = lastStatus.get(job.id);
     lastStatus.set(job.id, job.status);
-    const payload = notificationFor(prev, job);
+    const payload = notificationFor(prev, job, getLang());
     if (payload) showNotification(payload);
   });
   jobEvents.on("deleted", (id) => lastStatus.delete(id));

@@ -1,3 +1,4 @@
+import { useMessages } from "@/hooks/useMessages";
 import Spinner from "./Spinner";
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -12,6 +13,7 @@ export default function Button({
   children,
   ...props
 }: ButtonProps) {
+  const m = useMessages();
   // Заблокированная кнопка не имеет hover-состояния
   const isBlocked = loading || blocked || Boolean(props.disabled);
 
@@ -26,7 +28,7 @@ export default function Button({
       } ${props.className ?? ""}`}
     >
       {loading && <Spinner size={16} className="text-white" />}
-      {loading ? "Загрузка…" : children}
+      {loading ? m.button.loading : children}
     </button>
   );
 }

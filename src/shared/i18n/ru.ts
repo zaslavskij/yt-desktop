@@ -1,0 +1,123 @@
+/**
+ * Каталог сообщений на русском — источник истины для ключей.
+ * Тип Messages выводится из этого объекта: en.ts обязан повторять его
+ * полностью (компилятор проверит несовпадение ключей и сигнатур).
+ */
+import type { AudioQuality, ErrorCode, VideoQuality } from "../types";
+
+export const ru = {
+  app: {
+    tagline: "Загрузчик видео",
+    downloadsTitle: "Загрузки",
+    version: (v: string) => `Версия ${v}`,
+  },
+  empty: {
+    title: "Пока нет загрузок",
+    hint: "Вставьте ссылку выше, чтобы начать",
+  },
+  language: {
+    label: "Язык интерфейса",
+  },
+  theme: {
+    light: "Светлая",
+    dark: "Тёмная",
+    system: "Системная",
+    /** title кнопки темы; регистр подстраивается внутри каталога. */
+    title: (cur: string, next: string) =>
+      `Тема: ${cur.toLowerCase()} (нажмите — ${next.toLowerCase()})`,
+    aria: (cur: string, next: string) =>
+      `Тема интерфейса: ${cur}. Нажмите, чтобы переключить на ${next.toLowerCase()}`,
+  },
+  labels: {
+    error: {
+      cancelled: "Отменено",
+      title_failed: "Не удалось получить название",
+      download_failed: "Ошибка загрузки",
+      file_missing: "Файл не найден",
+      unknown: "Неизвестная ошибка",
+    } satisfies Record<ErrorCode, string>,
+    videoQuality: {
+      max: "Максимальное",
+      medium: "Среднее",
+      min: "Минимальное",
+    } satisfies Record<VideoQuality, string>,
+    audioQuality: {
+      high: "Высокое",
+      low: "Низкое",
+    } satisfies Record<AudioQuality, string>,
+  },
+  form: {
+    urlLabel: "Ссылка на видео",
+    probeFetch: "Получить метаданные",
+    probeAnalyzing: "Анализ…",
+    probeRefresh: "Обновить",
+    probeRetry: "Повторить",
+    toastBusy: "Дождитесь завершения текущей загрузки",
+    toastNeedProbe: "Укажите ссылку и нажмите «Получить метаданные»",
+    fetchingMetadata: "Получаем метаданные…",
+    error: (msg: string) => `Ошибка: ${msg}`,
+    metadataFailed: "Не удалось получить метаданные",
+    previewAlt: "Превью видео",
+    tabVideo: "Видео",
+    tabAudio: "Аудио (MP3)",
+    videoQualityLegend: "Качество видео",
+    audioQualityLegend: "Качество аудио",
+    noAudioTrack: "У ролика нет аудиодорожки — файл будет без звука",
+    submit: "Скачать",
+  },
+  contextMenu: {
+    paste: "Вставить",
+    clear: "Очистить",
+  },
+  input: {
+    clear: "Очистить",
+  },
+  button: {
+    loading: "Загрузка…",
+  },
+  errorBoundary: {
+    message: "Что-то пошло не так. Попробуйте перезагрузить приложение.",
+    reload: "Перезагрузить",
+  },
+  job: {
+    videoBadge: "Видео",
+    queued: "В очереди",
+    processing: "Обработка…",
+    tableTitle: "Название",
+    tableDate: "Дата",
+    tableSize: "Размер",
+    tableActions: "Действия",
+    showInFinder: "Показать в Finder",
+    cancel: "Отмена",
+    delete: "Удалить",
+  },
+  notifications: {
+    doneTitle: "Загрузка завершена",
+    errorTitle: "Ошибка загрузки",
+  },
+  format: {
+    locale: "ru-RU",
+    kb: "КБ",
+    mb: "МБ",
+  },
+  /** Ключи сообщений zod-схем (переводятся в safeHandle по текущему языку). */
+  inputErrors: {
+    invalid_url: "Некорректная ссылка",
+    empty_path: "Путь не может быть пустым",
+  } as Record<string, string>,
+  invalidInputFallback: "Некорректные данные",
+  /** Шаблоны ошибок доменного слоя (main): yt-dlp и файлы задач. */
+  domain: {
+    probeExit: (code: number | null, tail: string) =>
+      `yt-dlp -J завершился с кодом ${code}${tail ? ` — ${tail}` : ""}`,
+    parseMetadata: (msg: string) => `Не удалось разобрать метаданные: ${msg}`,
+    titleFailed: (code: number | null, tail: string) =>
+      `yt-dlp: не удалось получить заголовок (код ${code})${tail ? ` — ${tail}` : ""}`,
+    ytdlpExit: (code: number | null, tail: string) =>
+      `yt-dlp завершился с кодом ${code}${tail ? ` — ${tail}` : ""}`,
+    fileMissing: "Файл не найден после загрузки",
+    fileMissingDetail: "Файл не найден — возможно, удалён или перемещён",
+  },
+};
+
+export type Messages = typeof ru;

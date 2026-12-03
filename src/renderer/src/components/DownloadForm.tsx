@@ -9,8 +9,8 @@ import { VIDEO_QUALITIES, AUDIO_QUALITIES } from "@shared/types";
 import { formatDuration } from "@/lib/format";
 import { reconcileFormWithProbe } from "@/lib/reconcileProbe";
 import { errorMessage } from "@/lib/errors";
-import { VIDEO_QUALITY_LABELS, AUDIO_QUALITY_LABELS } from "@/lib/labels";
 import { useSettingsStore } from "@/stores/settings";
+import { useMessages } from "@/hooks/useMessages";
 import { useProbe } from "@/hooks/useProbe";
 import { useToast } from "@/hooks/useToast";
 import Input from "./ui/Input";
@@ -36,6 +36,7 @@ export default function DownloadForm({
   onSubmitted,
 }: DownloadFormProps) {
   const settings = useSettingsStore();
+  const m = useMessages();
   const { probe, run: runProbe, reset: resetProbe } = useProbe();
   const { toast, showToast, hideToast } = useToast();
 
@@ -48,11 +49,7 @@ export default function DownloadForm({
   const prevUrlRef = useRef(url);
 
   const disabledToast = () =>
-    showToast(
-      submitting
-        ? "Дождитесь завершения текущей загрузки"
-        : "Укажите ссылку и нажмите «Получить метаданные»",
-    );
+    showToast(submitting ? m.form.toastBusy : m.form.toastNeedProbe);
 
   // load — стабильный action zustand, эффект выполняется один раз
   const loadSettings = settings.load;
@@ -170,13 +167,13 @@ export default function DownloadForm({
 
   const videoOptions: QualityOption<VideoQuality>[] = videoOpts.map((opt) => ({
     value: opt.tier,
-    label: VIDEO_QUALITY_LABELS[opt.tier],
+    label: m.labels.videoQuality[opt.tier],
     hint: formatResolution(opt) || undefined,
     sizeBytes: opt.sizeBytes,
   }));
   const audioOptions: QualityOption<AudioQuality>[] = audioOpts.map((q) => ({
     value: q,
-    label: AUDIO_QUALITY_LABELS[q],
+    label: m.labels.audioQuality[q],
     sizeBytes: probe.status === "ready" ? probe.data.audioSizes[q] : undefined,
   }));
 
@@ -187,7 +184,7 @@ export default function DownloadForm({
         <div className="flex-1" onContextMenu={handleContextMenu}>
           <Input
             id="url"
-            label="Ссылка на видео"
+            label={m.form.urlLabel}
             placeholder="https://youtube.com/watch?v=..."
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -203,10 +200,10 @@ export default function DownloadForm({
             {probe.status === "loading" && (
               <Spinner size={14} className="text-white" />
             )}
-            {probe.status === "idle" && "Получить метаданные"}
-            {probe.status === "loading" && "Анализ…"}
-            {probe.status === "ready" && "Обновить"}
-            {probe.status === "failed" && "Повторить"}
+            {probe.status === "idle" && m.form.probeFetch}
+            {probe.status === "loading" && m.form.probeAnalyzing}
+            {probe.status === "ready" && m.form.probeRefresh}
+            {probe.status === "failed" && m.form.probeRetry}
           </button>
         </div>
       </div>
@@ -231,7 +228,7 @@ export default function DownloadForm({
           {probe.status === "loading" && (
             <div className="text-ink-3 flex items-center gap-2 text-sm">
               <Spinner size={14} className="text-ink-4" />
-              <span>Получаем метаданные…</span>
+              <span>{m.form.fetchingMetadata}</span>
             </div>
           )}
           {probe.status === "ready" && probe.data.title && (
@@ -242,10 +239,10 @@ export default function DownloadForm({
             </p>
           )}
           {probe.status === "failed" && (
-            <p className="text-danger text-sm">Ошибка: {probe.error}</p>
+            <p className="text-danger text-sm">{m.form.error(probe.error)}</p>
           )}
           {noFormats && (
-            <p className="text-warn text-sm">Не удалось получить метаданные</p>
+            <p className="text-warn text-sm">{m.form.metadataFailed}</p>
           )}
         </div>
       )}
@@ -258,7 +255,7 @@ export default function DownloadForm({
             <img
               key={previewSrc}
               src={previewSrc}
-              alt="Превью видео"
+              alt={m.form.previewAlt}
               className="h-auto max-w-[40%] rounded-lg"
               onError={(e) => {
                 // битую картинку прячем — сломанная иконка выглядит хуже пустоты
@@ -290,7 +287,7 @@ export default function DownloadForm({
                       : "text-ink-2 hover:bg-surface-3"
                 }`}
               >
-                Видео
+                {m.form.tabVideo}
               </button>
               <button
                 type="button"
@@ -311,7 +308,7 @@ export default function DownloadForm({
                       : "text-ink-2 hover:bg-surface-3"
                 }`}
               >
-                Аудио (MP3)
+                {m.form.tabAudio}
               </button>
             </div>
           )}
@@ -321,7 +318,7 @@ export default function DownloadForm({
       {/* Список качества видео — с размерами */}
       {!audioOnly && videoOpts.length > 0 && (
         <QualityOptionList
-          legend="Качество видео"
+          legend={m.form.videoQualityLegend}
           name="vq"
           options={videoOptions}
           selected={videoQuality}
@@ -336,15 +333,13 @@ export default function DownloadForm({
         probe.status === "ready" &&
         probe.data.hasVideo &&
         !probe.data.hasAudio && (
-          <p className="text-warn text-sm">
-            У ролика нет аудиодорожки — файл будет без звука
-          </p>
+          <p className="text-warn text-sm">{m.form.noAudioTrack}</p>
         )}
 
       {/* Список качества аудио */}
       {audioOnly && audioOpts.length > 0 && (
         <QualityOptionList
-          legend="Качество аудио"
+          legend={m.form.audioQualityLegend}
           name="aq"
           options={audioOptions}
           selected={audioQuality}
@@ -356,7 +351,7 @@ export default function DownloadForm({
 
       {/* Кнопка скачивания: визуально заблокирована до готовности probe, но кликабельна (Toast с объяснением) */}
       <Button type="submit" loading={submitting} blocked={controlsDisabled}>
-        Скачать
+        {m.form.submit}
       </Button>
 
       <Toast message={toast} onClose={hideToast} />

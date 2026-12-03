@@ -1,7 +1,7 @@
 import type { Job } from "@shared/types";
 import { isErrorCode } from "@shared/types";
 import { formatBytes, formatDate } from "@/lib/format";
-import { ERROR_LABELS, VIDEO_QUALITY_LABELS } from "@/lib/labels";
+import { useMessages } from "@/hooks/useMessages";
 import { JobProgressBar } from "./JobProgressBar";
 import { JobActions } from "./JobActions";
 
@@ -13,8 +13,9 @@ interface JobRowProps {
 }
 
 export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
+  const m = useMessages();
   const errorLabel =
-    ERROR_LABELS[isErrorCode(job.error) ? job.error : "unknown"] ?? job.error;
+    m.labels.error[isErrorCode(job.error) ? job.error : "unknown"];
 
   return (
     <tr className="hover:bg-surface-2 transition-colors">
@@ -29,16 +30,14 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
                   : "bg-accent/15 text-accent-hover"
               }`}
             >
-              {job.audioOnly ? "MP3" : "Видео"}
+              {job.audioOnly ? "MP3" : m.job.videoBadge}
             </span>
           )}
           {job.status === "done" && (
             <span className="bg-surface-3 text-ink-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
               {job.audioOnly
-                ? job.audioQuality === "low"
-                  ? "Низкое"
-                  : "Высокое"
-                : (VIDEO_QUALITY_LABELS[job.videoQuality] ?? job.videoQuality)}
+                ? m.labels.audioQuality[job.audioQuality]
+                : m.labels.videoQuality[job.videoQuality]}
             </span>
           )}
         </div>
@@ -59,10 +58,10 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
       </td>
 
       <td className="text-ink-3 px-4 py-3 whitespace-nowrap">
-        {formatDate(job.createdAt)}
+        {formatDate(job.createdAt, m)}
       </td>
       <td className="text-ink-3 px-4 py-3 whitespace-nowrap">
-        {job.status === "done" ? formatBytes(job.fileSize) : "—"}
+        {job.status === "done" ? formatBytes(job.fileSize, m) : "—"}
       </td>
       <td className="px-4 py-3">
         <JobActions

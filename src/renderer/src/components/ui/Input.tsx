@@ -1,4 +1,5 @@
 import { forwardRef, useState, useRef, useImperativeHandle } from "react";
+import { useMessages } from "@/hooks/useMessages";
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -7,6 +8,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, id, onChange, value, defaultValue, ...props }, ref) => {
+    const m = useMessages();
     const [internalValue, setInternalValue] = useState(defaultValue ?? "");
     const inputRef = useRef<HTMLInputElement>(null);
     useImperativeHandle(ref, () => inputRef.current!);
@@ -55,7 +57,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             <button
               type="button"
               onClick={handleClear}
-              aria-label="Очистить"
+              aria-label={m.input.clear}
               className="text-ink-3 hover:text-ink absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer transition-colors"
             >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

@@ -135,7 +135,9 @@ xattr -cr /Applications/YT\ Desktop.app
 
 ```
 src/
-├── shared/types.ts          — типы Job, ErrorCode, IPC-контракт, Zod-схемы
+├── shared/
+│   ├── types.ts             — типы Job, ErrorCode, Language, IPC-контракт, Zod-схемы
+│   └── i18n/                — каталоги сообщений (ru/en), detectLanguage
 ├── main/                    — main-процесс Electron
 │   ├── index.ts             — BrowserWindow, lifecycle, initWorker
 │   ├── ipc.ts               — типизированные ipcMain.handle (IpcChannels, zod)
@@ -159,19 +161,19 @@ src/
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, etc.
     │   │                      ContextMenu, QualityOptionList
     │   └── ui/              — Button, Input, Spinner, Toast, ErrorBoundary
-    ├── hooks/               — useProbe, useToast
+    ├── hooks/               — useProbe, useToast, useMessages (каталог i18n)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
-    └── lib/                 — ipc.ts (window.api), format.ts, labels.ts
+    └── lib/                 — ipc.ts (window.api), format.ts, theme.ts
 ```
 
 ## Тесты
 
 ```bash
-npm test            # vitest run — 126 тестов
+npm test            # vitest run — 140 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление).
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление). Интернационализация — `i18n.test.ts` (детект языка, паритет каталогов ru/en), футер с версией — `appFooter.test.tsx`.
 
 ## Релизы (semver, GitHub Actions)
 

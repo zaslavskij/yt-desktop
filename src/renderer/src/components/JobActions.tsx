@@ -1,4 +1,5 @@
 import type { Job } from "@shared/types";
+import { useMessages } from "@/hooks/useMessages";
 
 interface JobActionsProps {
   job: Job;
@@ -13,6 +14,7 @@ export function JobActions({
   onDelete,
   onReveal,
 }: JobActionsProps) {
+  const m = useMessages();
   const isActive = job.status === "pending" || job.status === "processing";
 
   return (
@@ -22,7 +24,7 @@ export function JobActions({
           onClick={() => onReveal(job.filePath!)}
           className="bg-accent hover:bg-accent-hover cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors"
         >
-          Показать в Finder
+          {m.job.showInFinder}
         </button>
       )}
       {isActive ? (
@@ -30,14 +32,14 @@ export function JobActions({
           onClick={() => onCancel(job.id)}
           className="border-danger/30 text-danger hover:bg-danger/10 cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors"
         >
-          Отмена
+          {m.job.cancel}
         </button>
       ) : (
         <button
           onClick={() => onDelete(job.id)}
           className="border-line text-ink-2 hover:border-danger/30 hover:bg-danger/10 hover:text-danger cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors"
         >
-          Удалить
+          {m.job.delete}
         </button>
       )}
     </div>

@@ -1,6 +1,7 @@
 import type { Theme } from "@shared/types";
 import { useSettingsStore } from "@/stores/settings";
-import { nextTheme, THEME_LABELS } from "@/lib/theme";
+import { useMessages } from "@/hooks/useMessages";
+import { nextTheme } from "@/lib/theme";
 
 /** Иконки режимов темы (в стиле остальных SVG проекта). */
 const THEME_ICONS: Record<Theme, React.ReactNode> = {
@@ -61,14 +62,15 @@ const THEME_ICONS: Record<Theme, React.ReactNode> = {
 export function ThemeToggle() {
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const m = useMessages();
   const next = nextTheme(theme);
 
   return (
     <button
       type="button"
       onClick={() => void setTheme(next)}
-      title={`Тема: ${THEME_LABELS[theme].toLowerCase()} (нажмите — ${THEME_LABELS[next].toLowerCase()})`}
-      aria-label={`Тема интерфейса: ${THEME_LABELS[theme]}. Нажмите, чтобы переключить на ${THEME_LABELS[next].toLowerCase()}`}
+      title={m.theme.title(m.theme[theme], m.theme[next])}
+      aria-label={m.theme.aria(m.theme[theme], m.theme[next])}
       className="border-line text-ink-2 hover:bg-surface-3 hover:text-ink cursor-pointer rounded-lg border p-2 transition-colors"
     >
       {THEME_ICONS[theme]}

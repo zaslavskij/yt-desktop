@@ -36,6 +36,7 @@ const SETTINGS: AppSettings = {
   audioQuality: "high",
   audioOnly: false,
   theme: "system",
+  language: "ru",
 };
 
 /** Стандартная проба: видео + аудио, три уровня качества. */
@@ -62,7 +63,8 @@ function videoProbe(over: Partial<ProbeResult> = {}): ProbeResult {
 async function probeWith(result: ProbeResult) {
   probeMock.mockResolvedValue(result);
   render(<DownloadForm onSubmit={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("Ссылка на видео"), {
+  // Ждём применения языка из настроек (до загрузки — язык из navigator)
+  fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
     target: { value: "https://youtube.com/watch?v=test" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Получить метаданные" }));
@@ -100,7 +102,7 @@ describe("DownloadForm", () => {
   it("ошибка пробы: показывается сообщение об ошибке", async () => {
     probeMock.mockRejectedValue(new Error("probe_failed: Недоступно"));
     render(<DownloadForm onSubmit={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("Ссылка на видео"), {
+    fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
       target: { value: "https://youtube.com/watch?v=test" },
     });
     fireEvent.click(
@@ -137,5 +139,20 @@ describe("DownloadForm", () => {
     const img = await screen.findByAltText("Превью видео");
     fireEvent.error(img);
     expect((img as HTMLImageElement).style.display).toBe("none");
+  });
+
+  it("английский язык: строки формы переводятся по настройке language", async () => {
+    settingsGetMock.mockResolvedValue({ ...SETTINGS, language: "en" });
+    probeMock.mockResolvedValue(videoProbe());
+    render(<DownloadForm onSubmit={vi.fn()} />);
+    // до загрузки настроек форма может быть на языке navigator — ждём «en»
+    fireEvent.change(await screen.findByLabelText("Video URL"), {
+      target: { value: "https://youtube.com/watch?v=test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fetch metadata" }));
+    expect(await screen.findByText("Maximum")).toBeTruthy();
+    expect(screen.getByText("Medium")).toBeTruthy();
+    expect(screen.getByText("Minimum")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Audio (MP3)" })).toBeTruthy();
   });
 });
