@@ -337,6 +337,13 @@ release notes собирает **release-please** автоматически.
   этого PR создаёт тег и GitHub Release с notes. Job `build` собирает macOS
   dmg/zip (кэш `resources/bin/` против rate-limit'а evermeet.cx) и прикладывает
   артефакты к Release. Версию руками не поднимаем!
+- Job `release-please` работает на секрете `RELEASE_PLEASE_TOKEN` (fine-grained
+  PAT владельца: Contents + Pull requests: Read and write на репозиторий), а не
+  на `GITHUB_TOKEN`: встроенный токен не имеет права создавать PR (настройка
+  «Allow GitHub Actions to create and approve pull requests») и не запускает
+  workflows на своих событиях — CI не прогнался бы на release-PR, а ruleset
+  `protect-main` требует зелёный чек CI. PAT истекает: при ошибках авторизации
+  перевыпустите токен и обновите секрет.
 - Конфиг semver — `release-please-config.json` + `.release-please-manifest.json`
   (версия `0.5.0` соответствует baseline-тегу)
 
