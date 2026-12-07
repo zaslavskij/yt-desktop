@@ -6,13 +6,23 @@ on:
   pull_request:
     branches: [main]
 
+# Отмена устаревших запусков (например, при быстрых push'ах в PR-ветку).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   ci:
     name: CI
-    runs-on: macos-latest
+    # ubuntu-latest, а не macos-latest: macOS arm64 раннеры GitHub хронически
+    # перегружены (job может ждать раннер >15 мин и быть отменён). CI
+    # (typecheck/lint/prettier/test) платформо-независим — фейковый yt-dlp
+    # это Node-скрипт, тесты используют os.tmpdir()/os.homedir(). macOS нужна
+    # только для сборки .app — она живёт в release.yml (job build).
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
