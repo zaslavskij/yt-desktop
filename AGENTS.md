@@ -310,7 +310,7 @@ Main: язык инжектируется DI-паттерном `downloadsDir` �
 
 - Комментарии и строки ошибок — **на русском**
 - Выделение текста запрещено глобально (`user-select: none`), исключение — `input, textarea`
-- Prettier — `.prettierrc` (плагин `prettier-plugin-tailwindcss` сортирует Tailwind-классы); ESLint — `eslint.config.mjs`
+- Prettier — `.prettierrc` (плагин `prettier-plugin-tailwindcss` сортирует Tailwind-классы); ESLint — `eslint.config.mjs`. `CHANGELOG.md` — в `.prettierignore`: его генерирует release-please в своём формате markdown, Prettier и бот переписывали бы файл друг за другом (ломает проверку `format:check` на release-PR)
 - `strict: true` в `tsconfig.web.json`/`tsconfig.node.json` (project references **не наследуют** корневой tsconfig!); типы проверяет `npm run typecheck`
 - Тесты — **vitest** (`tests/`), фейковый yt-dlp — `tests/fixtures/fake-yt-dlp.mjs`; компонентные тесты — jsdom + Testing Library (директива `@vitest-environment jsdom`)
 - IPC-валидация через **zod** (см. `shared/types.ts`)
