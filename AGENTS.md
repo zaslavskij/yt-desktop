@@ -337,6 +337,13 @@ release notes собирает **release-please** автоматически.
   этого PR создаёт тег и GitHub Release с notes. Job `build` собирает macOS
   dmg/zip (кэш `resources/bin/` против rate-limit'а evermeet.cx) и прикладывает
   артефакты к Release. Версию руками не поднимаем!
+- Ручная достройка/пересборка артефактов: workflow `Release` запускается и
+  вручную (`workflow_dispatch`) с инпутом `tag` (например, `v0.6.0`) — job `build`
+  собирает `.app` из исходников этого тега и прикладывает dmg/zip к существующему
+  релизу (артефакты с теми же именами перезаписываются). Пригодится, если
+  автоматический прогон упал (macOS-раннер, 429 от evermeet.cx).
+- Релиз `v0.5.0` — baseline: только исходники (Source code), без бинарных
+  артефактов; dmg/zip прикладываются начиная с `v0.6.0`.
 - Job `release-please` работает на секрете `RELEASE_PLEASE_TOKEN` (fine-grained
   PAT владельца: Contents + Pull requests: Read and write на репозиторий), а не
   на `GITHUB_TOKEN`: встроенный токен не имеет права создавать PR (настройка
@@ -345,7 +352,9 @@ release notes собирает **release-please** автоматически.
   `protect-main` требует зелёный чек CI. PAT истекает: при ошибках авторизации
   перевыпустите токен и обновите секрет.
 - Конфиг semver — `release-please-config.json` + `.release-please-manifest.json`
-  (версия `0.5.0` соответствует baseline-тегу)
+  (версия `0.5.0` соответствует baseline-тегу). Теги — строго `vX.Y.Z`:
+  `include-component-in-tag: false` (иначе release-please создаёт тег вида
+  `yt-desktop-vX.Y.Z`), имя релиза — `vX.Y.Z` (`include-v-in-release-name: true`)
 
 ### Тесты
 
