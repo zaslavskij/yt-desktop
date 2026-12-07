@@ -226,6 +226,16 @@ enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 Решение: хук `afterSign` в `scripts/after-sign.mjs` переподписывает `.app` (`codesign --force --deep --sign -`)
 **после** штатной подписи electron-builder, но **до** упаковки DMG/ZIP — артефакты содержат корректную подпись.
 
+#### electron-builder в CI пытается сам публиковать релиз → `--publish never`
+
+В GitHub Actions `CI=true`, и electron-builder включает implicit publishing
+(«Implicit publishing triggered by CI detection»): после сборки dmg/zip он
+пытается залить их на GitHub Releases и падает с «GitHub Personal Access Token
+is not set», если `GH_TOKEN` не задан. Публикацию в релиз и так делает
+`softprops/action-gh-release` — поэтому сборка всегда идёт с `--publish never`
+(в `build:mac` и дублируется в workflow, чтобы работала достройка старых тегов
+через `workflow_dispatch`).
+
 #### Homebrew-бинари непригодны для sidecar
 
 Бинари из Homebrew динамически ссылаются на `/opt/homebrew/Cellar/...`.
