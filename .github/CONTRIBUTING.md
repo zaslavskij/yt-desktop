@@ -34,6 +34,12 @@ release-please считает следующую версию:
 
 Версию руками не поднимаем — её считает release-please от последнего тега.
 
+Для работы бота в репозитории должен лежать секрет `RELEASE_PLEASE_TOKEN` —
+fine-grained PAT владельца (Contents + Pull requests: Read and write на
+репозиторий). Без него job **Release Please** падает с ошибкой «GitHub Actions
+is not permitted to create or approve pull requests»; срок токена истекает —
+периодически перевыпускайте его и обновляйте секрет (см. `AGENTS.md`).
+
 ## Локальный pre-push hook
 
 `npm install` прописывает `core.hooksPath=.githooks`; hook блокирует push в
