@@ -3,9 +3,14 @@ name: PR title
 # Валидация заголовка PR по Conventional Commits.
 # При squash-мерже заголовок PR становится сообщением коммита,
 # поэтому именно он управляет bump'ом версии в release-please.
+#
+# Триггер — pull_request, а НЕ pull_request_target: GitHub по умолчанию
+# блокирует pull_request_target на публичных репозиториях (startup_failure),
+# а для проверки заголовка привилегированный токен не нужен — хватает
+# pull-requests: read.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
