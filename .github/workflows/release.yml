@@ -79,8 +79,12 @@ jobs:
         run: npm run fetch-bins
 
       # Apple-сертификатов нет: подпись ad-hoc через scripts/after-sign.mjs.
+      # --publish never обязателен: в CI electron-builder включает implicit
+      # publishing (публикация на GitHub) и падает без GH_TOKEN. Флаг дублируем
+      # здесь, несмотря на build:mac в package.json: при сборке старых тегов
+      # (workflow_dispatch) скрипт берётся из тега и может быть без флага.
       - name: Сборка приложения
-        run: npm run build:mac
+        run: npm run build:mac -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
