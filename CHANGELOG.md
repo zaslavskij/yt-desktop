@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/zaslavskij/yt-desktop/compare/v0.6.0...v0.7.0) (2026-12-08)
+
+
+### Features
+
+* cookies из браузера для YouTube и слайдер темы ([#11](https://github.com/zaslavskij/yt-desktop/issues/11)) ([6fd5a7b](https://github.com/zaslavskij/yt-desktop/commit/6fd5a7b59cf31b0b54eacf10f6d22de57809a08e))
+
 ## [0.6.0](https://github.com/zaslavskij/yt-desktop/compare/v0.5.0...v0.6.0) (2026-12-07)
 
 
