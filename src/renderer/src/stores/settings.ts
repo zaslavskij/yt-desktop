@@ -5,6 +5,7 @@ import type {
   AudioQuality,
   Theme,
   Language,
+  CookiesBrowser,
 } from "@shared/types";
 import { detectLanguage } from "@shared/i18n";
 import { ipc } from "@/lib/ipc";
@@ -22,6 +23,7 @@ type SettingsState = AppSettings & {
   setAudioOnly: (v: boolean) => Promise<void>;
   setTheme: (t: Theme) => Promise<void>;
   setLanguage: (l: Language) => Promise<void>;
+  setCookiesFromBrowser: (b: CookiesBrowser | null) => Promise<void>;
 };
 
 /** Таймер снятия transition-окна темы (защита от быстрых кликов). */
@@ -38,6 +40,7 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   language: detectLanguage(
     typeof navigator !== "undefined" ? navigator.language : undefined,
   ),
+  cookiesFromBrowser: null,
   loaded: false,
 
   load: async () => {
@@ -83,6 +86,11 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
 
   setLanguage: async (l) => {
     const s = await ipc.settings.set({ language: l });
+    set(s);
+  },
+
+  setCookiesFromBrowser: async (b) => {
+    const s = await ipc.settings.set({ cookiesFromBrowser: b });
     set(s);
   },
 }));

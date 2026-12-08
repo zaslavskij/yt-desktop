@@ -47,6 +47,7 @@ describe("settings", () => {
       audioOnly: false,
       theme: "system",
       language: "ru",
+      cookiesFromBrowser: null,
     });
     expect(getSettings()).toEqual(s);
   });
@@ -70,6 +71,7 @@ describe("settings", () => {
       audioOnly: true,
       theme: "dark",
       language: "ru",
+      cookiesFromBrowser: null,
     });
   });
 
@@ -108,6 +110,23 @@ describe("settings", () => {
   it("некорректный патч → ZodError", async () => {
     const { updateSettings } = await freshSettings();
     expect(() => updateSettings({ downloadsDir: "" })).toThrow();
+  });
+
+  it("cookiesFromBrowser: персист, сброс в null, невалидный браузер → ZodError", async () => {
+    const { loadSettings, updateSettings } = await freshSettings();
+    loadSettings();
+    const s = updateSettings({ cookiesFromBrowser: "chrome" });
+    expect(s.cookiesFromBrowser).toBe("chrome");
+    const raw = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    expect(raw.cookiesFromBrowser).toBe("chrome");
+    // выключение cookies
+    expect(
+      updateSettings({ cookiesFromBrowser: null }).cookiesFromBrowser,
+    ).toBeNull();
+    // неизвестный браузер не проходит валидацию
+    expect(() =>
+      updateSettings({ cookiesFromBrowser: "netscape" as never }),
+    ).toThrow();
   });
 
   it("язык по умолчанию: русская локаль → ru", async () => {

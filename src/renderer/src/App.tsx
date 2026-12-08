@@ -8,6 +8,7 @@ import { JobsTable } from "@/components/JobsTable";
 import { EmptyState } from "@/components/EmptyState";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { CookiesSelect } from "@/components/CookiesSelect";
 import { AppFooter } from "@/components/AppFooter";
 
 export default function App() {
@@ -65,9 +66,11 @@ export default function App() {
           <h1 className="text-ink text-2xl font-bold">YT Desktop</h1>
           <p className="text-ink-3 mt-1 text-sm">{m.app.tagline}</p>
         </div>
-        <div className="flex items-center gap-2">
+        {/* items-start: подсказка под CookiesSelect не сдвигает соседние контролы */}
+        <div className="flex items-start gap-2">
           <ThemeToggle />
           <LanguageSelect />
+          <CookiesSelect />
         </div>
       </header>
 

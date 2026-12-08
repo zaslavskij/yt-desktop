@@ -48,7 +48,7 @@ src/
     │   └── ui/              — Button, Input, Spinner, Toast, ErrorBoundary (базовые компоненты)
     ├── hooks/               — useProbe (проба метаданных), useToast, useMessages (каталог i18n)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
-    └── lib/                 — ipc.ts (window.api), format.ts (форматтеры), theme.ts (цикл темы),
+    └── lib/                 — ipc.ts (window.api), format.ts (форматтеры), theme.ts (порядок слайдера темы),
                                errors.ts (разбор ошибок IPC), reconcileProbe.ts (форма ↔ форматы)
 ```
 
@@ -56,19 +56,19 @@ src/
 
 Каналы определены в `src/shared/types.ts` (`IpcChannels`, `IpcEvents`):
 
-| Канал                           | Направление     | Описание                                 |
-| ------------------------------- | --------------- | ---------------------------------------- |
-| `jobs:create`                   | renderer → main | Создать задачу (url, audioOnly, quality) |
-| `jobs:list`                     | renderer → main | Список всех задач                        |
-| `jobs:cancel`                   | renderer → main | Отменить задачу (SIGTERM → SIGKILL)      |
-| `jobs:delete`                   | renderer → main | Удалить задачу + файлы                   |
-| `jobs:probe`                    | renderer → main | Метаданные URL без скачивания            |
-| `files:pickDir`                 | renderer → main | Диалог выбора папки                      |
-| `files:reveal`                  | renderer → main | Показать файл в Finder                   |
-| `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality)        |
-| `app:version`                   | renderer → main | Номер версии приложения                  |
-| `jobs:updated`                  | main → renderer | Обновление задачи (включая прогресс)     |
-| `jobs:deleted`                  | main → renderer | Задача удалена (id)                      |
+| Канал                           | Направление     | Описание                                   |
+| ------------------------------- | --------------- | ------------------------------------------ |
+| `jobs:create`                   | renderer → main | Создать задачу (url, audioOnly, quality)   |
+| `jobs:list`                     | renderer → main | Список всех задач                          |
+| `jobs:cancel`                   | renderer → main | Отменить задачу (SIGTERM → SIGKILL)        |
+| `jobs:delete`                   | renderer → main | Удалить задачу + файлы                     |
+| `jobs:probe`                    | renderer → main | Метаданные URL без скачивания              |
+| `files:pickDir`                 | renderer → main | Диалог выбора папки                        |
+| `files:reveal`                  | renderer → main | Показать файл в Finder                     |
+| `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality, cookies) |
+| `app:version`                   | renderer → main | Номер версии приложения                    |
+| `jobs:updated`                  | main → renderer | Обновление задачи (включая прогресс)       |
+| `jobs:deleted`                  | main → renderer | Задача удалена (id)                        |
 
 ### Sidecar-бинари
 
@@ -151,6 +151,33 @@ export function jsRuntimeArgs(
   return rt ? ["--js-runtimes", `${rt.name}:${rt.bin}`] : [];
 }
 ```
+
+#### Cookies YouTube: `--cookies-from-browser` и бот-челлендж
+
+YouTube всё чаще требует аутентификацию: «Sign in to confirm you're not a bot»
+и HTTP 429 (rate limit). Лечится cookies залогиненного аккаунта — настройка
+`cookiesFromBrowser` (`AppSettings`, дропдаун `CookiesSelect` в шапке; «Не
+использовать» — `null`). Значение уходит во **все** три запуска yt-dlp (проба,
+фаза заголовка, фаза загрузки) как `--cookies-from-browser <browser>` через
+`cookiesArgs()` (`formats.ts` — единое место конструирования, как
+`jsRuntimeArgs`).
+
+Ошибки yt-dlp классифицируются `classifyYtdlpError` (`downloader/ytdlpErrors.ts`)
+по выводу stderr в коды `auth_required` / `rate_limited` / `cookies_failed`
+(приоритет: сбой чтения cookies → бот-челлендж → 429) с подсказками в
+`domain.*` каталога i18n; классифицируются обе фазы `jobRunner` и `probeUrl`.
+
+**Прозрачность:** у `CookiesSelect` есть tooltip и видимая подсказка при выбранном
+браузере (`cookies.hint` / `cookies.keychainHint` в каталоге i18n) — назначение
+cookies раскрывается до включения. Пользовательские тексты — раздел «Приватность
+и cookies» в README и `PRIVACY.md` (ru/en); новые тексты про cookies держим там
+и в i18n.
+
+**Грабли macOS:** чтение cookies Chromium-браузеров требует расшифровки через
+Keychain — при первом запуске yt-dlp покажет нативный промпт «хочет получить
+доступ к конфиденциальной информации» (выбирайте «Разрешить всегда»). Safari
+может требовать Full Disk Access. Firefox — самый беспроблемный (cookies.sqlite
+без шифрования). Если промпты мешают — можно добавить фолбэк с файлом cookies.txt.
 
 #### evermeet.cx агрессивно rate-limit'ит
 
@@ -265,9 +292,16 @@ Tailwind 4 (media-query) — никаких `@custom-variant` и класса `.
 значениями переменных в `index.css` (тёмная — малыми дельтами яркости поверхностей и приглушёнными
 рамками, текстовая шкала 1:1 по ролям с контрастом AA). Новые компоненты — только токены!
 
-Переключатель — `ThemeToggle.tsx` (иконка в правом верхнем углу шапки): клик циклически меняет
-тему (light → dark → system), выбор персистится в `settings.json`. Чистая логика цикла —
-`lib/theme.ts` (`nextTheme`), покрыта тестами (`tests/theme.test.ts`); метки тем — в каталоге i18n.
+Переключатель — `ThemeToggle.tsx` (правый верхний угол шапки): трёхпозиционный сегментированный
+слайдер «системная → светлая → тёмная» (иконки монитора/солнца/луны, порядок позиций —
+`THEME_SLIDER_ORDER`) со скользящим бегунком. Хром повторяет `LanguageSelect` (`rounded-lg`,
+`border-line bg-surface-2`, высота 38px), сегменты — `min-w-9` с зазором `gap-1`; клик по сегменту
+ставит тему напрямую, выбор персистится в `settings.json`. Чистая логика позиций — `lib/theme.ts`
+(`THEME_SLIDER_ORDER`,
+`themeIndex`), покрыта тестами (`tests/theme.test.ts`); метки тем — в каталоге i18n.
+Слайд бегунка переживает transition-окно `theme-anim` благодаря усиленному правилу
+`html.theme-anim .theme-seg-thumb` в `index.css`: иначе `!important` глобального transition
+отключает `transform`-анимацию, и бегунок прыгает без движения.
 
 **Плавное переключение — transition-окно классом `theme-anim`.** Цвета перетекают через CSS
 `transition` на цветовых свойствах (`background-color`, `color`, `border-color`, `fill`, `stroke`,
@@ -288,7 +322,7 @@ IPC (media-query переключается асинхронно — transition 
 Каталоги сообщений — `src/shared/i18n/` (общие для main и renderer): `ru.ts` — источник истины
 (`export type Messages = typeof ru`), `en.ts` типизируется по `Messages` — компилятор требует
 полный паритет ключей и сигнатур интерполяции (шаблоны — типизированные функции, например
-`theme.title(cur, next)`). Renderer берёт каталог хуком `useMessages()` (`hooks/useMessages.ts`,
+`domain.ytdlpExit(code, tail)`). Renderer берёт каталог хуком `useMessages()` (`hooks/useMessages.ts`,
 реактивно к `settings.language`); в компонентах **нет** захардкоженных строк — только `m.*`.
 Переключатель — `LanguageSelect.tsx` (дропдаун правее `ThemeToggle`, названия — эндонимы
 «Русский»/«English», выбор персистится сразу через `settings:set`).
@@ -369,8 +403,8 @@ release notes собирает **release-please** автоматически.
 ### Тесты
 
 ```bash
-npm test            # vitest run — 140 тестов
+npm test            # vitest run — 165 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`).
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies, `formats.test.ts` — `cookiesArgs`/`--cookies-from-browser`, `worker.test.ts` — cookies во всех фазах yt-dlp и классификация, `cookiesSelect.test.tsx` — выбор браузера).

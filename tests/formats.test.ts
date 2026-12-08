@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   summarizeFormats,
   buildYtdlpArgs,
+  cookiesArgs,
   videoFormatSelector,
   pickPreviewThumbnail,
 } from "../src/main/downloader/formats";
@@ -413,6 +414,53 @@ describe("summarizeFormats", () => {
       expect(args).toContain("/resources/bin");
       expect(args).toContain("--js-runtimes");
       expect(args).toContain("deno:/resources/bin/deno");
+    });
+
+    it("передаёт --cookies-from-browser", () => {
+      const args = buildYtdlpArgs(
+        {
+          ...base,
+          audioOnly: false,
+          videoQuality: "max",
+          videoHeight: 1080,
+          audioQuality: "high",
+        },
+        null,
+        null,
+        "chrome",
+      );
+      expect(args).toContain("--cookies-from-browser");
+      expect(args).toContain("chrome");
+    });
+
+    it("не передаёт --cookies-from-browser если null", () => {
+      const args = buildYtdlpArgs(
+        {
+          ...base,
+          audioOnly: false,
+          videoQuality: "max",
+          videoHeight: 1080,
+          audioQuality: "high",
+        },
+        null,
+        null,
+        null,
+      );
+      expect(args).not.toContain("--cookies-from-browser");
+    });
+  });
+
+  describe("cookiesArgs", () => {
+    it("браузер → пара аргументов", () => {
+      expect(cookiesArgs("safari")).toEqual([
+        "--cookies-from-browser",
+        "safari",
+      ]);
+    });
+
+    it("null / undefined → пусто", () => {
+      expect(cookiesArgs(null)).toEqual([]);
+      expect(cookiesArgs(undefined)).toEqual([]);
     });
   });
 });

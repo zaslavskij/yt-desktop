@@ -37,6 +37,7 @@ const SETTINGS: AppSettings = {
   audioOnly: false,
   theme: "system",
   language: "ru",
+  cookiesFromBrowser: null,
 };
 
 /** Стандартная проба: видео + аудио, три уровня качества. */

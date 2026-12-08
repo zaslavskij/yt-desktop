@@ -9,6 +9,7 @@ import {
   ERROR_CODES,
   VIDEO_QUALITIES,
   AUDIO_QUALITIES,
+  COOKIES_BROWSERS,
   THEMES,
 } from "../src/shared/types";
 
@@ -65,6 +66,16 @@ describe("каталоги сообщений", () => {
       }
       for (const t of THEMES) {
         expect(m.theme[t], `${lang}.${t}`).toBeTruthy();
+      }
+      expect(m.cookies.label, `${lang}.cookies.label`).toBeTruthy();
+      expect(m.cookies.off, `${lang}.cookies.off`).toBeTruthy();
+      expect(m.cookies.hint, `${lang}.cookies.hint`).toBeTruthy();
+      expect(
+        m.cookies.keychainHint,
+        `${lang}.cookies.keychainHint`,
+      ).toBeTruthy();
+      for (const b of COOKIES_BROWSERS) {
+        expect(m.cookies[b], `${lang}.cookies.${b}`).toBeTruthy();
       }
     }
   });

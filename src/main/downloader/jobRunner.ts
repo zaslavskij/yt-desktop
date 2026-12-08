@@ -11,13 +11,14 @@ import {
   pickDownloadedFile,
   renameDownloadedFile,
 } from "../files";
-import { buildYtdlpArgs, jsRuntimeArgs } from "./formats";
+import { buildYtdlpArgs, cookiesArgs, jsRuntimeArgs } from "./formats";
 import { parseProgressLine } from "./progress";
 import { runYtDlp } from "./ytDlp";
+import { classifyYtdlpError, classifiedMessage } from "./ytdlpErrors";
 import { ytdlpBin, ffmpegDir, jsRuntimeBin } from "../paths";
 import { messages } from "../../shared/i18n";
 import type { JobStore } from "./jobStore";
-import type { ErrorCode, Language } from "../../shared/types";
+import type { CookiesBrowser, ErrorCode, Language } from "../../shared/types";
 
 const log = (jobId: string, msg: string) =>
   console.log(`[worker][${jobId}] ${msg}`);
@@ -43,6 +44,11 @@ export type RunnerDeps = {
   downloadsDir: () => string;
   /** Язык строк ошибок (в проде — settings.language). */
   language: () => Language;
+  /**
+   * Браузер для cookies (--cookies-from-browser); null — не использовать.
+   * В проде — settings.cookiesFromBrowser.
+   */
+  cookiesFromBrowser: () => CookiesBrowser | null;
 };
 
 export type JobRunner = {
@@ -116,6 +122,7 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
           "%(title)s",
           "--no-playlist",
           ...jsRuntimeArgs(jsRuntimeBin()),
+          ...cookiesArgs(deps.cookiesFromBrowser()),
           job.url,
         ],
         { onSpawn: (proc) => (rj.proc = proc) },
@@ -124,9 +131,13 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
       if (titleRes.code !== 0) {
         const tail = titleRes.stderrTail;
         logErr(jobId, `title failed [exit ${titleRes.code}]: ${tail}`);
+        // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
+        const cls = classifyYtdlpError(tail);
         throw new JobFailure(
-          "title_failed",
-          m.domain.titleFailed(titleRes.code, tail),
+          cls ?? "title_failed",
+          cls
+            ? classifiedMessage(m, cls, tail, deps.cookiesFromBrowser())
+            : m.domain.titleFailed(titleRes.code, tail),
         );
       }
       const title = titleRes.stdout.trim() || jobId;
@@ -149,6 +160,7 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
         },
         dir,
         rt,
+        deps.cookiesFromBrowser(),
       );
       const res = await runYtDlp(ytdlpBin(), args, {
         onSpawn: (proc) => (rj.proc = proc),
@@ -165,9 +177,13 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
           jobId,
           `download failed [exit ${res.code}]: ${tail || "(пусто)"}`,
         );
+        // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
+        const cls = classifyYtdlpError(tail);
         throw new JobFailure(
-          "download_failed",
-          m.domain.ytdlpExit(res.code, tail),
+          cls ?? "download_failed",
+          cls
+            ? classifiedMessage(m, cls, tail, deps.cookiesFromBrowser())
+            : m.domain.ytdlpExit(res.code, tail),
         );
       }
 

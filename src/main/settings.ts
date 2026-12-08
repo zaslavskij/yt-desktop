@@ -20,6 +20,8 @@ function defaults(): AppSettings {
     // Язык по умолчанию — из системной локали (ru → русский, иначе английский);
     // сохранённое значение из settings.json перекрывает дефолт при загрузке.
     language: detectLanguage(app.getLocale()),
+    // Cookies из браузера выключены, пока пользователь не выберет браузер
+    cookiesFromBrowser: null,
   };
 }
 

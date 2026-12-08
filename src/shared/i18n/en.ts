@@ -17,14 +17,25 @@ export const en: Messages = {
   language: {
     label: "Interface language",
   },
+  cookies: {
+    label: "YouTube cookies",
+    off: "Off",
+    hint: "Cookies are read from your browser only for YouTube requests (yt-dlp) — the app never stores or shares them.",
+    keychainHint: "macOS may ask for Keychain access — choose “Always Allow”.",
+    chrome: "Chrome",
+    safari: "Safari",
+    firefox: "Firefox",
+    edge: "Edge",
+    brave: "Brave",
+    opera: "Opera",
+    vivaldi: "Vivaldi",
+    chromium: "Chromium",
+  },
   theme: {
     light: "Light",
     dark: "Dark",
     system: "System",
-    title: (cur: string, next: string) =>
-      `Theme: ${cur.toLowerCase()} (click — ${next.toLowerCase()})`,
-    aria: (cur: string, next: string) =>
-      `Interface theme: ${cur}. Click to switch to ${next.toLowerCase()}`,
+    label: "Interface theme",
   },
   labels: {
     error: {
@@ -32,6 +43,9 @@ export const en: Messages = {
       title_failed: "Failed to fetch title",
       download_failed: "Download failed",
       file_missing: "File not found",
+      auth_required: "YouTube sign-in required",
+      rate_limited: "YouTube rate limit",
+      cookies_failed: "Failed to read cookies",
       unknown: "Unknown error",
     },
     videoQuality: {
@@ -113,5 +127,11 @@ export const en: Messages = {
       `yt-dlp exited with code ${code}${tail ? ` — ${tail}` : ""}`,
     fileMissing: "File not found after download",
     fileMissingDetail: "File not found — it may have been deleted or moved",
+    authRequired: (tail: string) =>
+      `YouTube asks to confirm you are not a bot. Enable browser cookies in the app settings (header) and try again${tail ? ` — ${tail}` : ""}`,
+    rateLimited: (tail: string) =>
+      `YouTube temporarily rate-limited requests (HTTP 429). Wait a bit or enable browser cookies in the app settings${tail ? ` — ${tail}` : ""}`,
+    cookiesFailed: (browser: string, tail: string) =>
+      `Failed to read cookies${browser ? ` from ${browser}` : ""}. Make sure the browser is installed and you are signed in to YouTube${tail ? ` — ${tail}` : ""}`,
   },
 };
