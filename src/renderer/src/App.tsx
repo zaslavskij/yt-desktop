@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
+import type { CreateJobInput, Job } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 import { useJobsStore } from "@/stores/jobs";
 import { useSettingsStore } from "@/stores/settings";
@@ -9,6 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { CookiesSelect } from "@/components/CookiesSelect";
+import { DownloadsDirSelect } from "@/components/DownloadsDirSelect";
 import { AppFooter } from "@/components/AppFooter";
 
 export default function App() {
@@ -48,8 +50,12 @@ export default function App() {
   }, [updateJob, removeJob]);
 
   const handleSubmitted = useCallback(() => {
+    // Уважаем prefers-reduced-motion: без плавной прокрутки
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     downloadsRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: reduced ? "auto" : "smooth",
       block: "start",
     });
     downloadsRef.current?.focus();
@@ -59,6 +65,18 @@ export default function App() {
     ipc.files.reveal(filePath);
   };
 
+  // Повтор ошибавшейся/отменённой задачи — теми же параметрами
+  const handleRetry = (job: Job) => {
+    const input: CreateJobInput = {
+      url: job.url,
+      audioOnly: job.audioOnly,
+      videoQuality: job.videoQuality,
+      videoHeight: job.videoHeight,
+      audioQuality: job.audioQuality,
+    };
+    void addJob(input);
+  };
+
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
       <header className="mb-8 flex items-start justify-between">
@@ -66,8 +84,8 @@ export default function App() {
           <h1 className="text-ink text-2xl font-bold">YT Desktop</h1>
           <p className="text-ink-3 mt-1 text-sm">{m.app.tagline}</p>
         </div>
-        {/* items-start: подсказка под CookiesSelect не сдвигает соседние контролы */}
-        <div className="flex items-start gap-2">
+        {/* items-start: подписи над контролами выровнены по верху */}
+        <div className="flex items-start gap-3">
           <ThemeToggle />
           <LanguageSelect />
           <CookiesSelect />
@@ -77,6 +95,11 @@ export default function App() {
       <section className="border-line bg-surface mb-8 rounded-xl border p-6 shadow-sm">
         <DownloadForm onSubmit={addJob} onSubmitted={handleSubmitted} />
       </section>
+
+      {/* Папка загрузок: текущий путь + нативный диалог выбора */}
+      <div className="mb-8">
+        <DownloadsDirSelect />
+      </div>
 
       <section
         ref={downloadsRef}
@@ -94,6 +117,7 @@ export default function App() {
             onCancel={cancelJob}
             onDelete={deleteJob}
             onReveal={handleReveal}
+            onRetry={handleRetry}
           />
         )}
       </section>

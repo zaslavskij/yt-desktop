@@ -15,10 +15,13 @@ export const en: Messages = {
     hint: "Paste a URL above to get started",
   },
   language: {
+    caption: "Language",
     label: "Interface language",
   },
   cookies: {
+    caption: "Cookies",
     label: "YouTube cookies",
+    tooltipLabel: "About YouTube cookies",
     off: "Off",
     hint: "Cookies are read from your browser only for YouTube requests (yt-dlp) — the app never stores or shares them.",
     keychainHint: "macOS may ask for Keychain access — choose “Always Allow”.",
@@ -35,6 +38,7 @@ export const en: Messages = {
     light: "Light",
     dark: "Dark",
     system: "System",
+    caption: "Theme",
     label: "Interface theme",
   },
   labels: {
@@ -69,7 +73,10 @@ export const en: Messages = {
     fetchingMetadata: "Fetching metadata…",
     error: (msg: string) => `Error: ${msg}`,
     metadataFailed: "Failed to fetch metadata",
-    previewAlt: "Video preview",
+    invalidUrl: "Invalid URL",
+    added: "Added to the download queue",
+    previewAlt: (title: string) => `Video preview: ${title}`,
+    typeLabel: "Download type",
     tabVideo: "Video",
     tabAudio: "Audio (MP3)",
     videoQualityLegend: "Video quality",
@@ -78,6 +85,7 @@ export const en: Messages = {
     submit: "Download",
   },
   contextMenu: {
+    label: "URL field menu",
     paste: "Paste",
     clear: "Clear",
   },
@@ -87,6 +95,9 @@ export const en: Messages = {
   button: {
     loading: "Loading…",
   },
+  toast: {
+    close: "Close",
+  },
   errorBoundary: {
     message: "Something went wrong. Try reloading the app.",
     reload: "Reload",
@@ -95,6 +106,7 @@ export const en: Messages = {
     videoBadge: "Video",
     queued: "Queued",
     processing: "Processing…",
+    tableCaption: "Download list",
     tableTitle: "Title",
     tableDate: "Date",
     tableSize: "Size",
@@ -102,6 +114,15 @@ export const en: Messages = {
     showInFinder: "Show in Finder",
     cancel: "Cancel",
     delete: "Delete",
+    deleteConfirm: "Really delete?",
+    retry: "Retry",
+    copyError: "Copy error",
+    copied: "Copied",
+    progressAria: (title: string) => `Download: ${title}`,
+  },
+  downloadsDir: {
+    label: "Downloads folder",
+    change: "Change",
   },
   notifications: {
     doneTitle: "Download complete",

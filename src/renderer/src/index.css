@@ -38,6 +38,8 @@
   /* Акценты */
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-solid: var(--accent-solid); /* заливка с контрастным текстом */
+  --color-accent-solid-hover: var(--accent-solid-hover);
   --color-accent-2: var(--accent-2); /* второй акцент (бейдж MP3, градиент) */
   --color-danger: var(--danger);
   --color-warn: var(--warn);
@@ -60,6 +62,9 @@
   --ink-inverse: #ffffff; /* white */
   --accent: #2563eb; /* blue-600 */
   --accent-hover: #1d4ed8; /* blue-700 */
+  /* Заливки с белым текстом (кнопки): отдельный токен — контраст ≥ AA */
+  --accent-solid: #2563eb; /* blue-600 */
+  --accent-solid-hover: #1d4ed8; /* blue-700 */
   --accent-2: #7e22ce; /* purple-700 */
   --danger: #dc2626; /* red-600 */
   --warn: #b45309; /* amber-700 */
@@ -90,6 +95,10 @@
     --ink-inverse: #030712; /* gray-950 */
     --accent: #3b82f6; /* blue-500 */
     --accent-hover: #60a5fa; /* blue-400 */
+    /* Заливки с белым текстом: blue-500 давал 3.1:1 — AA-fail.
+       blue-600 держит ≥ 4.5:1 с белым текстом в тёмной теме. */
+    --accent-solid: #2563eb; /* blue-600 */
+    --accent-solid-hover: #3b82f6; /* blue-500 */
     --accent-2: #d8b4fe; /* purple-300 */
     --danger: #f87171; /* red-400 */
     --warn: #fbbf24; /* amber-400 */
@@ -126,6 +135,26 @@ textarea {
 button:disabled,
 [aria-disabled="true"] {
   cursor: not-allowed;
+}
+
+/*
+ * Видимый фокус для клавиатурной навигации (WCAG 2.4.7) — глобально,
+ * чтобы ни один интерактивный элемент не остался без индикатора.
+ * Unlayered-правило перебивает утилиты Tailwind (outline-none и т. п.).
+ */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/*
+ * Исключение из запрета выделения: названия задач и текст ошибок —
+ * пользователь должен иметь возможность скопировать сообщение
+ * (например, для саппорта или поиска).
+ */
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /*
@@ -181,6 +210,14 @@ html.theme-anim .theme-seg-thumb {
   .theme-seg-thumb,
   html.theme-anim .theme-seg-thumb {
     transition: none !important;
+  }
+
+  /* Декоративные анимации (тост, индикаторы очереди/прогресса) гасим;
+     спиннер остаётся — единственный индикатор загрузки (essential).
+     У индикаторов анимация задана inline-стилем — гасится только !important. */
+  .animate-fade-in,
+  .job-progress-anim {
+    animation: none !important;
   }
 }
 

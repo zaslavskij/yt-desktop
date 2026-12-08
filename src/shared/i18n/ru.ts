@@ -21,11 +21,15 @@ export const ru = {
     hint: "Вставьте ссылку выше, чтобы начать",
   },
   language: {
+    /** Короткая подпись над контролом в шапке. */
+    caption: "Язык",
     label: "Язык интерфейса",
   },
   /** Cookies YouTube: выбор браузера для --cookies-from-browser. */
   cookies: {
+    caption: "Cookies",
     label: "Cookies YouTube",
+    tooltipLabel: "О cookies YouTube",
     off: "Не использовать",
     hint: "Cookies читаются из вашего браузера только для запросов к YouTube (yt-dlp) — приложение их не сохраняет и не передаёт третьим лицам.",
     keychainHint:
@@ -39,13 +43,21 @@ export const ru = {
     vivaldi: "Vivaldi",
     chromium: "Chromium",
   } satisfies Record<
-    "label" | "off" | "hint" | "keychainHint" | CookiesBrowser,
+    | "caption"
+    | "label"
+    | "tooltipLabel"
+    | "off"
+    | "hint"
+    | "keychainHint"
+    | CookiesBrowser,
     string
   >,
   theme: {
     light: "Светлая",
     dark: "Тёмная",
     system: "Системная",
+    /** Короткая подпись над контролом в шапке. */
+    caption: "Тема",
     /** Общий title/aria-label переключателя темы (группа сегментов). */
     label: "Тема интерфейса",
   },
@@ -81,7 +93,10 @@ export const ru = {
     fetchingMetadata: "Получаем метаданные…",
     error: (msg: string) => `Ошибка: ${msg}`,
     metadataFailed: "Не удалось получить метаданные",
-    previewAlt: "Превью видео",
+    invalidUrl: "Некорректная ссылка",
+    added: "Задача добавлена в очередь",
+    previewAlt: (title: string) => `Превью видео: ${title}`,
+    typeLabel: "Тип загрузки",
     tabVideo: "Видео",
     tabAudio: "Аудио (MP3)",
     videoQualityLegend: "Качество видео",
@@ -90,6 +105,7 @@ export const ru = {
     submit: "Скачать",
   },
   contextMenu: {
+    label: "Меню поля ссылки",
     paste: "Вставить",
     clear: "Очистить",
   },
@@ -99,6 +115,9 @@ export const ru = {
   button: {
     loading: "Загрузка…",
   },
+  toast: {
+    close: "Закрыть",
+  },
   errorBoundary: {
     message: "Что-то пошло не так. Попробуйте перезагрузить приложение.",
     reload: "Перезагрузить",
@@ -107,6 +126,7 @@ export const ru = {
     videoBadge: "Видео",
     queued: "В очереди",
     processing: "Обработка…",
+    tableCaption: "Список загрузок",
     tableTitle: "Название",
     tableDate: "Дата",
     tableSize: "Размер",
@@ -114,6 +134,15 @@ export const ru = {
     showInFinder: "Показать в Finder",
     cancel: "Отмена",
     delete: "Удалить",
+    deleteConfirm: "Точно удалить?",
+    retry: "Повторить",
+    copyError: "Скопировать ошибку",
+    copied: "Скопировано",
+    progressAria: (title: string) => `Загрузка: ${title}`,
+  },
+  downloadsDir: {
+    label: "Папка загрузок",
+    change: "Изменить",
   },
   notifications: {
     doneTitle: "Загрузка завершена",

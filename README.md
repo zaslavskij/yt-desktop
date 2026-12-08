@@ -173,7 +173,7 @@ npm test            # vitest run — 140 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление). Интернационализация — `i18n.test.ts` (детект языка, паритет каталогов ru/en), футер с версией — `appFooter.test.tsx`.
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление). Интернационализация — `i18n.test.ts` (детект языка, паритет каталогов ru/en), футер с версией — `appFooter.test.tsx`. UX и доступность — `jobActions.test.tsx` (двухшаговое удаление, retry), `jobProgressBar.test.tsx` (ARIA прогресса), `toast.test.tsx`, `downloadsDirSelect.test.tsx`.
 
 ## Релизы (semver, GitHub Actions)
 
@@ -194,7 +194,7 @@ npm run test:watch  # watch mode
 Опциональная настройка «Cookies YouTube» (дропдаун в шапке приложения) читает cookies выбранного браузера, чтобы yt-dlp мог аутентифицировать запросы к YouTube (обход «Sign in to confirm you're not a bot» и HTTP 429):
 
 - Cookies читаются из вашего браузера и используются **только** для запросов к YouTube через yt-dlp; приложение не сохраняет их и не передаёт третьим лицам. В настройках (`settings.json`) хранится только имя выбранного браузера.
-- Настройка выключена по умолчанию и включается только вами; при выборе браузера под контролом показывается подсказка о назначении cookies.
+- Настройка выключена по умолчанию и включается только вами; описание назначения cookies и Keychain-промпт — в тултипе иконки ⓘ рядом с настройкой.
 - Для Chromium-браузеров macOS показывает системный запрос Keychain (расшифровка cookies) — выбирайте «Разрешить всегда». Safari может потребовать Full Disk Access.
 
 ## Отказ от ответственности

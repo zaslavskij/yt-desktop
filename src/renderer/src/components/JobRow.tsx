@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import type { Job } from "@shared/types";
 import { isErrorCode } from "@shared/types";
 import { formatBytes, formatDate } from "@/lib/format";
+import { copyText } from "@/lib/clipboard";
 import { useMessages } from "@/hooks/useMessages";
 import { JobProgressBar } from "./JobProgressBar";
 import { JobActions } from "./JobActions";
@@ -10,18 +12,46 @@ interface JobRowProps {
   onCancel: (id: string) => void;
   onDelete: (id: string) => void;
   onReveal: (filePath: string) => void;
+  onRetry: (job: Job) => void;
 }
 
-export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
+export function JobRow({
+  job,
+  onCancel,
+  onDelete,
+  onReveal,
+  onRetry,
+}: JobRowProps) {
   const m = useMessages();
   const errorLabel =
     m.labels.error[isErrorCode(job.error) ? job.error : "unknown"];
+  // Фидбек кнопки «Скопировать»: галочка на 2 с + скрытый live-статус
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+
+  const handleCopy = async () => {
+    // Копируется ровно отображаемый текст: «Ярлык — деталь»
+    const text = job.errorDetail
+      ? `${errorLabel} — ${job.errorDetail}`
+      : errorLabel;
+    if (!(await copyText(text))) return;
+    setCopied(true);
+    window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <tr className="hover:bg-surface-2 transition-colors">
       <td className="max-w-xs px-4 py-3">
         <div className="flex items-center gap-2">
-          <p className="text-ink truncate font-medium">{job.title ?? job.id}</p>
+          <p
+            className="text-ink selectable truncate font-medium"
+            title={job.title ?? job.id}
+          >
+            {job.title ?? job.id}
+          </p>
           {job.status === "done" && (
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
@@ -45,15 +75,61 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
           <JobProgressBar job={job} />
         )}
         {job.status === "error" && (
-          <p className="text-danger mt-2 truncate text-sm">
-            {errorLabel}
-            {job.errorDetail && (
-              <span className="text-ink-3"> — {job.errorDetail}</span>
+          <div className="mt-2 flex items-start gap-1.5">
+            <p className="text-danger selectable text-sm">
+              {errorLabel}
+              {job.errorDetail && (
+                <span className="text-ink-3"> — {job.errorDetail}</span>
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              aria-label={m.job.copyError}
+              className="text-ink-3 hover:text-ink-2 shrink-0 cursor-pointer rounded-md p-1 transition-colors"
+            >
+              {copied ? (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 8.5l3.5 3.5L13 5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="9" y="9" width="11" height="11" rx="2" />
+                  <path d="M5 15V5a2 2 0 012-2h10" />
+                </svg>
+              )}
+            </button>
+            {copied && (
+              <span role="status" className="sr-only">
+                {m.job.copied}
+              </span>
             )}
-          </p>
+          </div>
         )}
         {job.status === "cancelled" && (
-          <p className="text-ink-3 mt-2 truncate text-sm">{errorLabel}</p>
+          <p className="text-ink-3 selectable mt-2 text-sm">{errorLabel}</p>
         )}
       </td>
 
@@ -69,6 +145,7 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
           onCancel={onCancel}
           onDelete={onDelete}
           onReveal={onReveal}
+          onRetry={onRetry}
         />
       </td>
     </tr>

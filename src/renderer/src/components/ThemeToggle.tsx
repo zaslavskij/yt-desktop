@@ -65,41 +65,44 @@ export function ThemeToggle() {
   const m = useMessages();
 
   return (
-    <div
-      role="radiogroup"
-      aria-label={m.theme.label}
-      title={m.theme.label}
-      className="border-line bg-surface-2 relative flex items-center gap-1 rounded-lg border p-1"
-    >
-      {/* Бегунок: ширина = сегмент (1/3 дорожки минус зазоры), шаг = сегмент + gap-1 */}
+    <div className="flex flex-col items-end gap-1">
+      <span className="text-ink-3 text-xs font-medium">{m.theme.caption}</span>
       <div
-        aria-hidden="true"
-        className="theme-seg-thumb border-line bg-surface absolute top-1 bottom-1 left-1 w-[calc((100%_-_16px)/3)] rounded-md border shadow-sm"
-        style={{
-          transform: `translateX(calc(${themeIndex(theme)} * (100% + 4px)))`,
-        }}
-      />
-      {THEME_SLIDER_ORDER.map((t) => {
-        const active = t === theme;
-        return (
-          <button
-            key={t}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={m.theme[t]}
-            title={m.theme[t]}
-            onClick={() => void setTheme(t)}
-            className={`focus-visible:ring-accent/20 relative z-10 flex h-7 min-w-9 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none ${
-              active
-                ? "text-ink"
-                : "text-ink-3 hover:bg-surface-3 hover:text-ink"
-            }`}
-          >
-            {THEME_ICONS[t]}
-          </button>
-        );
-      })}
+        role="radiogroup"
+        aria-label={m.theme.label}
+        title={m.theme.label}
+        className="border-line bg-surface-2 relative flex items-center gap-1 rounded-lg border p-1"
+      >
+        {/* Бегунок: ширина = сегмент (1/3 дорожки минус зазоры), шаг = сегмент + gap-1 */}
+        <div
+          aria-hidden="true"
+          className="theme-seg-thumb border-line bg-surface absolute top-1 bottom-1 left-1 w-[calc((100%_-_16px)/3)] rounded-md border shadow-sm"
+          style={{
+            transform: `translateX(calc(${themeIndex(theme)} * (100% + 4px)))`,
+          }}
+        />
+        {THEME_SLIDER_ORDER.map((t) => {
+          const active = t === theme;
+          return (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={m.theme[t]}
+              title={m.theme[t]}
+              onClick={() => void setTheme(t)}
+              className={`focus-visible:ring-accent/20 relative z-10 flex h-7 min-w-9 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                active
+                  ? "text-ink"
+                  : "text-ink-3 hover:bg-surface-3 hover:text-ink"
+              }`}
+            >
+              {THEME_ICONS[t]}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

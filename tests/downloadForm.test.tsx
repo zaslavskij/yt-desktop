@@ -92,10 +92,10 @@ describe("DownloadForm", () => {
   it("только аудио: проба переключает форму на аудио-вкладку", async () => {
     await probeWith(videoProbe({ hasVideo: false, videoOptions: [] }));
     expect(await screen.findByText("Тестовое видео")).toBeTruthy();
-    const audioTab = screen.getByRole("tab", { name: "Аудио (MP3)" });
+    const audioTab = screen.getByRole("radio", { name: "Аудио (MP3)" });
     // переключение вкладки делает reconcile-эффект после рендера — ждём
     await waitFor(() =>
-      expect(audioTab.getAttribute("aria-selected")).toBe("true"),
+      expect(audioTab.getAttribute("aria-checked")).toBe("true"),
     );
     expect(screen.getByText("Качество аудио")).toBeTruthy();
   });
@@ -115,7 +115,7 @@ describe("DownloadForm", () => {
   it("превью: лучшая картинка показывается рядом с табами, не шире 40%", async () => {
     await probeWith(videoProbe());
     expect(await screen.findByText("Тестовое видео")).toBeTruthy();
-    const img = screen.getByAltText("Превью видео");
+    const img = screen.getByAltText("Превью видео: Тестовое видео");
     expect(img.getAttribute("src")).toBe("https://example.com/preview.jpg");
     // ширина ограничена 40% формы, высота — автоматическая
     expect(img.className).toContain("max-w-[40%]");
@@ -125,19 +125,19 @@ describe("DownloadForm", () => {
   it("превью: фолбэк на thumbnail, если previewUrl нет", async () => {
     await probeWith(videoProbe({ previewUrl: null }));
     expect(await screen.findByText("Тестовое видео")).toBeTruthy();
-    const img = screen.getByAltText("Превью видео");
+    const img = screen.getByAltText("Превью видео: Тестовое видео");
     expect(img.getAttribute("src")).toBe("https://example.com/thumb.jpg");
   });
 
   it("превью: без картинок img не рендерится", async () => {
     await probeWith(videoProbe({ previewUrl: null, thumbnailUrl: null }));
     expect(await screen.findByText("Тестовое видео")).toBeTruthy();
-    expect(screen.queryByAltText("Превью видео")).toBeNull();
+    expect(screen.queryByAltText("Превью видео: Тестовое видео")).toBeNull();
   });
 
   it("превью: битая картинка прячется по onError", async () => {
     await probeWith(videoProbe());
-    const img = await screen.findByAltText("Превью видео");
+    const img = await screen.findByAltText("Превью видео: Тестовое видео");
     fireEvent.error(img);
     expect((img as HTMLImageElement).style.display).toBe("none");
   });
@@ -154,6 +154,76 @@ describe("DownloadForm", () => {
     expect(await screen.findByText("Maximum")).toBeTruthy();
     expect(screen.getByText("Medium")).toBeTruthy();
     expect(screen.getByText("Minimum")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Audio (MP3)" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Audio (MP3)" })).toBeTruthy();
+  });
+
+  it("невалидная ссылка: inline-ошибка вместо молчания", async () => {
+    render(<DownloadForm onSubmit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
+      target: { value: "не ссылка" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Получить метаданные" }),
+    );
+    expect(await screen.findByText("Некорректная ссылка")).toBeTruthy();
+    expect(probeMock).not.toHaveBeenCalled();
+  });
+
+  it("вставка ссылки запускает пробу автоматически", async () => {
+    probeMock.mockResolvedValue(videoProbe());
+    render(<DownloadForm onSubmit={vi.fn()} />);
+    const input = await screen.findByLabelText("Ссылка на видео");
+    fireEvent.paste(input, {
+      clipboardData: {
+        getData: () => "https://youtube.com/watch?v=test",
+      } as unknown as DataTransfer,
+    });
+    fireEvent.change(input, {
+      target: { value: "https://youtube.com/watch?v=test" },
+    });
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    expect(probeMock).toHaveBeenCalledWith("https://youtube.com/watch?v=test");
+  });
+
+  it("drag & drop ссылки заполняет поле и запускает пробу", async () => {
+    probeMock.mockResolvedValue(videoProbe());
+    const { container } = render(<DownloadForm onSubmit={vi.fn()} />);
+    const input = await screen.findByLabelText("Ссылка на видео");
+    const form = container.querySelector("form");
+    fireEvent.drop(form!, {
+      dataTransfer: {
+        getData: (t: string) =>
+          t === "text/plain" ? "https://youtube.com/watch?v=test" : "",
+      } as unknown as DataTransfer,
+    });
+    expect((input as HTMLInputElement).value).toBe(
+      "https://youtube.com/watch?v=test",
+    );
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+  });
+
+  it("«Скачать» до пробы запускает пробу, после — тост о постановке", async () => {
+    probeMock.mockResolvedValue(videoProbe());
+    render(<DownloadForm onSubmit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
+      target: { value: "https://youtube.com/watch?v=test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Скачать" }));
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Скачать" }));
+    expect(await screen.findByText("Задача добавлена в очередь")).toBeTruthy();
+  });
+
+  it("табы: стрелки переключают тип загрузки (radiogroup)", async () => {
+    await probeWith(videoProbe());
+    await screen.findByText("Тестовое видео");
+    const videoTab = screen.getByRole("radio", { name: "Видео" });
+    const audioTab = screen.getByRole("radio", { name: "Аудио (MP3)" });
+    expect(videoTab.getAttribute("aria-checked")).toBe("true");
+    videoTab.focus();
+    fireEvent.keyDown(videoTab, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(audioTab.getAttribute("aria-checked")).toBe("true"),
+    );
   });
 });
