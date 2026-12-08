@@ -261,9 +261,19 @@ enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 («Implicit publishing triggered by CI detection»): после сборки dmg/zip он
 пытается залить их на GitHub Releases и падает с «GitHub Personal Access Token
 is not set», если `GH_TOKEN` не задан. Публикацию в релиз и так делает
-`softprops/action-gh-release` — поэтому сборка всегда идёт с `--publish never`
-(в `build:mac` и дублируется в workflow, чтобы работала достройка старых тегов
-через `workflow_dispatch`).
+`softprops/action-gh-release` — поэтому сборка идёт с `--publish never`
+(в `build:mac` для локальных сборок; в workflow electron-builder вызывается
+напрямую — `npm run build && npx electron-builder --mac --publish never`).
+
+**Грабли: флаг должен попасть в electron-builder ровно один раз!** yargs
+склеивает повторённый флаг в массив `["never","never"]`, проверка
+`publish !== "never"` в `PublishManager` проваливается и implicit publishing
+включается снова — сборка падает уже **после** сборки dmg/zip, и артефакты не
+выгружаются (так релизы v0.7.0/v0.8.0 вышли с одними архивами исходников).
+Поэтому workflow не передаёт флаг через `npm run build:mac -- --publish never`
+(в новых тегах `build:mac` уже содержит флаг → дубль → массив): шаг сборки
+вызывает `electron-builder` напрямую, что корректно и для достройки старых
+тегов через `workflow_dispatch` (в старых тегах `build:mac` мог быть без флага).
 
 #### Homebrew-бинари непригодны для sidecar
 
