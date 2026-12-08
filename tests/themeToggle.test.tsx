@@ -97,4 +97,9 @@ describe("ThemeToggle", () => {
       screen.getByRole("radiogroup", { name: "Тема интерфейса" }),
     ).toBeTruthy();
   });
+
+  it("подпись «Тема» над переключателем", () => {
+    render(<ThemeToggle />);
+    expect(screen.getByText("Тема")).toBeTruthy();
+  });
 });

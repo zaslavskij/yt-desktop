@@ -84,8 +84,8 @@ export default function App() {
           <h1 className="text-ink text-2xl font-bold">YT Desktop</h1>
           <p className="text-ink-3 mt-1 text-sm">{m.app.tagline}</p>
         </div>
-        {/* items-start: подсказка под CookiesSelect не сдвигает соседние контролы */}
-        <div className="flex items-start gap-2">
+        {/* items-start: подписи над контролами выровнены по верху */}
+        <div className="flex items-start gap-3">
           <ThemeToggle />
           <LanguageSelect />
           <CookiesSelect />

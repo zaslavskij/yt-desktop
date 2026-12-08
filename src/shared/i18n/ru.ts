@@ -21,11 +21,15 @@ export const ru = {
     hint: "Вставьте ссылку выше, чтобы начать",
   },
   language: {
+    /** Короткая подпись над контролом в шапке. */
+    caption: "Язык",
     label: "Язык интерфейса",
   },
   /** Cookies YouTube: выбор браузера для --cookies-from-browser. */
   cookies: {
+    caption: "Cookies",
     label: "Cookies YouTube",
+    tooltipLabel: "О cookies YouTube",
     off: "Не использовать",
     hint: "Cookies читаются из вашего браузера только для запросов к YouTube (yt-dlp) — приложение их не сохраняет и не передаёт третьим лицам.",
     keychainHint:
@@ -39,13 +43,21 @@ export const ru = {
     vivaldi: "Vivaldi",
     chromium: "Chromium",
   } satisfies Record<
-    "label" | "off" | "hint" | "keychainHint" | CookiesBrowser,
+    | "caption"
+    | "label"
+    | "tooltipLabel"
+    | "off"
+    | "hint"
+    | "keychainHint"
+    | CookiesBrowser,
     string
   >,
   theme: {
     light: "Светлая",
     dark: "Тёмная",
     system: "Системная",
+    /** Короткая подпись над контролом в шапке. */
+    caption: "Тема",
     /** Общий title/aria-label переключателя темы (группа сегментов). */
     label: "Тема интерфейса",
   },
@@ -124,6 +136,8 @@ export const ru = {
     delete: "Удалить",
     deleteConfirm: "Точно удалить?",
     retry: "Повторить",
+    copyError: "Скопировать ошибку",
+    copied: "Скопировано",
     progressAria: (title: string) => `Загрузка: ${title}`,
   },
   downloadsDir: {

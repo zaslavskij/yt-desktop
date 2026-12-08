@@ -168,9 +168,10 @@ YouTube всё чаще требует аутентификацию: «Sign in t
 (приоритет: сбой чтения cookies → бот-челлендж → 429) с подсказками в
 `domain.*` каталога i18n; классифицируются обе фазы `jobRunner` и `probeUrl`.
 
-**Прозрачность:** у `CookiesSelect` есть tooltip и видимая подсказка при выбранном
-браузере (`cookies.hint` / `cookies.keychainHint` в каталоге i18n) — назначение
-cookies раскрывается до включения. Пользовательские тексты — раздел «Приватность
+**Прозрачность:** описание cookies (назначение + Keychain-промпт) — в тултипе иконки ⓘ
+у `CookiesSelect` (hover/фокус; `cookies.hint` / `cookies.keychainHint` в каталоге i18n) —
+назначение cookies раскрывается до включения, под контролом ничего не дублируется.
+Пользовательские тексты — раздел «Приватность
 и cookies» в README и `PRIVACY.md` (ru/en); новые тексты про cookies держим там
 и в i18n.
 
@@ -410,8 +411,8 @@ release notes собирает **release-please** автоматически.
 ### Тесты
 
 ```bash
-npm test            # vitest run — 186 тестов
+npm test            # vitest run — 190 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies, `formats.test.ts` — `cookiesArgs`/`--cookies-from-browser`, `worker.test.ts` — cookies во всех фазах yt-dlp и классификация, `cookiesSelect.test.tsx` — выбор браузера), UX и доступность (`jobActions.test.tsx` — двухшаговое удаление и retry, `jobProgressBar.test.tsx` — ARIA progressbar и live-статус очереди, `toast.test.tsx` — кнопка закрытия, авто-скрытие и пауза при наведении, `downloadsDirSelect.test.tsx` — выбор папки загрузок).
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies, `formats.test.ts` — `cookiesArgs`/`--cookies-from-browser`, `worker.test.ts` — cookies во всех фазах yt-dlp и классификация, `cookiesSelect.test.tsx` — выбор браузера, тултип описания), UX и доступность (`jobActions.test.tsx` — двухшаговое удаление и retry, `jobProgressBar.test.tsx` — ARIA progressbar и live-статус очереди, `toast.test.tsx` — кнопка закрытия, авто-скрытие и пауза при наведении, `downloadsDirSelect.test.tsx` — выбор папки загрузок, `jobRow.test.tsx` — копирование текста ошибки в буфер).

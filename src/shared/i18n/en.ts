@@ -15,10 +15,13 @@ export const en: Messages = {
     hint: "Paste a URL above to get started",
   },
   language: {
+    caption: "Language",
     label: "Interface language",
   },
   cookies: {
+    caption: "Cookies",
     label: "YouTube cookies",
+    tooltipLabel: "About YouTube cookies",
     off: "Off",
     hint: "Cookies are read from your browser only for YouTube requests (yt-dlp) — the app never stores or shares them.",
     keychainHint: "macOS may ask for Keychain access — choose “Always Allow”.",
@@ -35,6 +38,7 @@ export const en: Messages = {
     light: "Light",
     dark: "Dark",
     system: "System",
+    caption: "Theme",
     label: "Interface theme",
   },
   labels: {
@@ -112,6 +116,8 @@ export const en: Messages = {
     delete: "Delete",
     deleteConfirm: "Really delete?",
     retry: "Retry",
+    copyError: "Copy error",
+    copied: "Copied",
     progressAria: (title: string) => `Download: ${title}`,
   },
   downloadsDir: {

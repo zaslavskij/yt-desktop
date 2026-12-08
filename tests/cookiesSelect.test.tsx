@@ -93,23 +93,20 @@ describe("CookiesSelect", () => {
     expect(useSettingsStore.getState().cookiesFromBrowser).toBeNull();
   });
 
-  it("tooltip раскрывает назначение cookies и Keychain-промпт", () => {
+  it("описание cookies и Keychain-промпт — в тултипе иконки (hover и фокус)", () => {
     render(<CookiesSelect />);
-    const title =
-      screen.getByLabelText("Cookies YouTube").getAttribute("title") ?? "";
-    expect(title).toContain("Cookies читаются из вашего браузера");
-    expect(title).toContain("Keychain");
+    const icon = screen.getByRole("button", { name: "О cookies YouTube" });
+    fireEvent.mouseEnter(icon);
+    const tip = screen.getByRole("tooltip");
+    expect(tip.textContent).toContain("Cookies читаются из вашего браузера");
+    expect(tip.textContent).toContain("Keychain");
   });
 
-  it("видимая подсказка о назначении cookies — только при выбранном браузере", () => {
-    const { rerender } = render(<CookiesSelect />);
+  it("описание не дублируется на странице (только в тултипе)", () => {
+    useSettingsStore.setState({ cookiesFromBrowser: "chrome" });
+    render(<CookiesSelect />);
     expect(
       screen.queryByText(/Cookies читаются из вашего браузера/),
     ).toBeNull();
-    useSettingsStore.setState({ cookiesFromBrowser: "chrome" });
-    rerender(<CookiesSelect />);
-    expect(
-      screen.getByText(/Cookies читаются из вашего браузера/),
-    ).toBeTruthy();
   });
 });
