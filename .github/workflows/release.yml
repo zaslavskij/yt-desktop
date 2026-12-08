@@ -79,12 +79,16 @@ jobs:
         run: npm run fetch-bins
 
       # Apple-сертификатов нет: подпись ad-hoc через scripts/after-sign.mjs.
-      # --publish never обязателен: в CI electron-builder включает implicit
-      # publishing (публикация на GitHub) и падает без GH_TOKEN. Флаг дублируем
-      # здесь, несмотря на build:mac в package.json: при сборке старых тегов
-      # (workflow_dispatch) скрипт берётся из тега и может быть без флага.
+      # electron-builder вызываем напрямую, минуя npm run build:mac:
+      # --publish never должен попасть в electron-builder ровно один раз.
+      # yargs склеивает повторённый флаг в массив ["never","never"], проверка
+      # publish !== "never" в PublishManager проваливается → implicit publishing
+      # → падение «GitHub Personal Access Token is not set» (так релизы
+      # v0.7.0/v0.8.0 вышли без dmg/zip). Прямой вызов даёт один флаг и для
+      # достройки старых тегов через workflow_dispatch (скрипт build:mac из
+      # тега может быть как с флагом, так и без него).
       - name: Сборка приложения
-        run: npm run build:mac -- --publish never
+        run: npm run build && npx electron-builder --mac --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
