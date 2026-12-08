@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/zaslavskij/yt-desktop/compare/v0.7.0...v0.8.0) (2026-12-08)
+
+
+### Features
+
+* ux и доступность — ARIA и контраст AA, папка загрузок, подтверждение удаления, retry, автопроба, drag&drop ([#13](https://github.com/zaslavskij/yt-desktop/issues/13)) ([ceb970e](https://github.com/zaslavskij/yt-desktop/commit/ceb970e3d153163c5befc5c7c3727c9e0ad425d2))
+
 ## [0.7.0](https://github.com/zaslavskij/yt-desktop/compare/v0.6.0...v0.7.0) (2026-12-08)
 
 
