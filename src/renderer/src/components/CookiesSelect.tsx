@@ -65,7 +65,7 @@ export function CookiesSelect() {
           <div
             id="cookies-tooltip"
             role="tooltip"
-            className="border-line bg-surface-3 text-ink-2 absolute top-full right-0 z-50 mt-1.5 flex max-w-80 flex-col gap-1.5 rounded-lg border px-3 py-2 text-xs leading-snug shadow-lg"
+            className="border-line bg-surface-3 text-ink-2 absolute top-full right-0 z-50 mt-1.5 flex w-max max-w-80 flex-col gap-1.5 rounded-lg border px-3 py-2 text-xs leading-snug shadow-lg"
           >
             <p>{m.cookies.hint}</p>
             <p>{m.cookies.keychainHint}</p>
