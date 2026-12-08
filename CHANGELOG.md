@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/zaslavskij/yt-desktop/compare/v0.8.0...v0.8.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* --publish never строго один раз при сборке релиза ([#15](https://github.com/zaslavskij/yt-desktop/issues/15)) ([b794d3e](https://github.com/zaslavskij/yt-desktop/commit/b794d3e5fbdbbce55251267dbe0d461cc2179977))
+
 ## [0.8.0](https://github.com/zaslavskij/yt-desktop/compare/v0.7.0...v0.8.0) (2026-12-08)
 
 

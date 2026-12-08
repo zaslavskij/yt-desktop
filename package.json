@@ -1,6 +1,6 @@
 {
   "name": "yt-desktop",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Десктопный загрузчик видео (yt-dlp + ffmpeg)",
   "license": "MIT",
   "main": "./out/main/index.js",
