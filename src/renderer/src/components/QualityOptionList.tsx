@@ -42,7 +42,10 @@ export function QualityOptionList<T extends string>({
   };
 
   return (
-    <fieldset className={`flex flex-col gap-1 ${disabled ? "opacity-60" : ""}`}>
+    <fieldset
+      aria-disabled={disabled || undefined}
+      className={`flex flex-col gap-1 ${disabled ? "opacity-60" : ""}`}
+    >
       <legend
         className={`text-ink-2 text-sm font-medium ${disabled ? "cursor-not-allowed" : ""}`}
       >

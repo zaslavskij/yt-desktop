@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ProbeResult } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 import { errorMessage } from "@/lib/errors";
@@ -14,13 +14,14 @@ export type ProbeState =
  * Проба метаданных ссылки: запуск, сброс при смене URL.
  * Устаревшие ответы игнорируются (гонки при быстрой смене URL).
  * Коррекция формы под доступные форматы остаётся на стороне компонента.
+ * run/reset — стабильные (useCallback): их можно класть в deps эффектов.
  */
 export function useProbe() {
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
   /** id последнего запроса: ответы с другим id считаются устаревшими. */
   const requestIdRef = useRef(0);
 
-  const run = async (url: string) => {
+  const run = useCallback(async (url: string) => {
     const requestId = ++requestIdRef.current;
     setProbe({ status: "loading" });
     try {
@@ -31,13 +32,13 @@ export function useProbe() {
       if (requestId !== requestIdRef.current) return;
       setProbe({ status: "failed", error: errorMessage(e) });
     }
-  };
+  }, []);
 
   /** Сбрасывает пробу и инвалидирует незавершённые запросы (смена URL). */
-  const reset = () => {
+  const reset = useCallback(() => {
     requestIdRef.current += 1;
     setProbe({ status: "idle" });
-  };
+  }, []);
 
   return { probe, run, reset };
 }

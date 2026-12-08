@@ -47,7 +47,9 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             {...props}
             value={currentValue}
             onChange={handleChange}
-            className={`bg-surface-2 text-ink placeholder:text-ink-4 w-full rounded-lg border px-4 py-2.5 text-sm transition outline-none focus:ring-2 ${!isEmpty ? "pr-9" : ""} ${
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error && id ? `${id}-error` : undefined}
+            className={`bg-surface-2 text-ink placeholder:text-ink-4 w-full rounded-lg border px-4 py-2.5 text-sm transition outline-none focus:ring-2 ${!isEmpty ? "pr-10" : ""} ${
               error
                 ? "border-danger/60 focus:ring-danger/20"
                 : "border-line-strong focus:border-accent focus:ring-accent/20"
@@ -58,9 +60,15 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
               type="button"
               onClick={handleClear}
               aria-label={m.input.clear}
-              className="text-ink-3 hover:text-ink absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer transition-colors"
+              className="text-ink-3 hover:text-ink absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer rounded-md p-1.5 transition-colors"
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
                 <path
                   d="M4 4l8 8M12 4l-8 8"
                   stroke="currentColor"
@@ -71,7 +79,14 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             </button>
           )}
         </div>
-        {error && <p className="text-danger mt-1 text-sm">{error}</p>}
+        {error && (
+          <p
+            id={id ? `${id}-error` : undefined}
+            className="text-danger mt-1 text-sm"
+          >
+            {error}
+          </p>
+        )}
       </div>
     );
   },

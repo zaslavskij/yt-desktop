@@ -44,7 +44,8 @@ src/
     ├── main.tsx             — entry point
     ├── index.css            — @import "tailwindcss" (ДОЛЖЕН быть первой строкой!)
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar, EmptyState
-    │   │                      ContextMenu, QualityOptionList, ThemeToggle, LanguageSelect, AppFooter
+    │   │                      ContextMenu, QualityOptionList, ThemeToggle, LanguageSelect, CookiesSelect,
+    │   │                      DownloadsDirSelect, AppFooter
     │   └── ui/              — Button, Input, Spinner, Toast, ErrorBoundary (базовые компоненты)
     ├── hooks/               — useProbe (проба метаданных), useToast, useMessages (каталог i18n)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
@@ -286,11 +287,15 @@ Tailwind 4 (media-query) — никаких `@custom-variant` и класса `.
 **Палитра — семантические токены в `index.css`** (`@theme inline` + `:root` и media-query):
 `page` / `surface` / `surface-2` / `surface-3` (поверхности), `line` / `line-strong` (границы),
 `ink` / `ink-2` / `ink-3` / `ink-4` / `ink-inverse` (текст), `accent` / `accent-hover` /
-`accent-2` / `danger` / `warn` (акценты). Компоненты используют **только** семантические классы
+`accent-2` / `danger` / `warn` (акценты). Для заливок с белым текстом (кнопки, активные сегменты)
+— отдельная пара `accent-solid` / `accent-solid-hover`: держит контраст AA в обеих темах
+(в тёмной `--accent` давал 3.1:1 с белым — AA-fail). Компоненты используют **только** семантические классы
 (`bg-surface`, `text-ink`, `border-line`, `bg-accent/15` — мягкие заливки через opacity-модификатор)
 и **не содержат** `dark:`-классов и сырых цветов палитры: обе темы задаются исключительно
 значениями переменных в `index.css` (тёмная — малыми дельтами яркости поверхностей и приглушёнными
 рамками, текстовая шкала 1:1 по ролям с контрастом AA). Новые компоненты — только токены!
+Фокус с клавиатуры — глобальное правило `:focus-visible` в `index.css`; не гасите его
+`outline-none` в компонентах.
 
 Переключатель — `ThemeToggle.tsx` (правый верхний угол шапки): трёхпозиционный сегментированный
 слайдер «системная → светлая → тёмная» (иконки монитора/солнца/луны, порядок позиций —
@@ -336,8 +341,10 @@ Main: язык инжектируется DI-паттерном `downloadsDir` �
 #### Выделение текста запрещено (user-select)
 
 В `index.css` глобально запрещено выделение текста (`body { user-select: none }`) — это
-десктопное приложение, случайное выделение при кликах выглядит как баг. Исключение — только
-`input, textarea` (`user-select: text`). Не возвращайте выделение в компонентах.
+десктопное приложение, случайное выделение при кликах выглядит как баг. Исключения —
+`input, textarea` (`user-select: text`) и класс `.selectable` (названия задач, текст ошибок:
+пользователь должен иметь возможность скопировать сообщение). В остальных компонентах
+выделение не возвращайте.
 
 ### Переменные окружения
 
@@ -353,7 +360,7 @@ Main: язык инжектируется DI-паттерном `downloadsDir` �
 ### Конвенции
 
 - Комментарии и строки ошибок — **на русском**
-- Выделение текста запрещено глобально (`user-select: none`), исключение — `input, textarea`
+- Выделение текста запрещено глобально (`user-select: none`), исключения — `input, textarea` и `.selectable` (текст ошибок)
 - Prettier — `.prettierrc` (плагин `prettier-plugin-tailwindcss` сортирует Tailwind-классы); ESLint — `eslint.config.mjs`. `CHANGELOG.md` — в `.prettierignore`: его генерирует release-please в своём формате markdown, Prettier и бот переписывали бы файл друг за другом (ломает проверку `format:check` на release-PR)
 - `strict: true` в `tsconfig.web.json`/`tsconfig.node.json` (project references **не наследуют** корневой tsconfig!); типы проверяет `npm run typecheck`
 - Тесты — **vitest** (`tests/`), фейковый yt-dlp — `tests/fixtures/fake-yt-dlp.mjs`; компонентные тесты — jsdom + Testing Library (директива `@vitest-environment jsdom`)
@@ -403,8 +410,8 @@ release notes собирает **release-please** автоматически.
 ### Тесты
 
 ```bash
-npm test            # vitest run — 165 тестов
+npm test            # vitest run — 186 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies, `formats.test.ts` — `cookiesArgs`/`--cookies-from-browser`, `worker.test.ts` — cookies во всех фазах yt-dlp и классификация, `cookiesSelect.test.tsx` — выбор браузера).
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies, `formats.test.ts` — `cookiesArgs`/`--cookies-from-browser`, `worker.test.ts` — cookies во всех фазах yt-dlp и классификация, `cookiesSelect.test.tsx` — выбор браузера), UX и доступность (`jobActions.test.tsx` — двухшаговое удаление и retry, `jobProgressBar.test.tsx` — ARIA progressbar и live-статус очереди, `toast.test.tsx` — кнопка закрытия, авто-скрытие и пауза при наведении, `downloadsDirSelect.test.tsx` — выбор папки загрузок).

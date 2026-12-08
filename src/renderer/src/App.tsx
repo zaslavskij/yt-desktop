@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
+import type { CreateJobInput, Job } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 import { useJobsStore } from "@/stores/jobs";
 import { useSettingsStore } from "@/stores/settings";
@@ -9,6 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { CookiesSelect } from "@/components/CookiesSelect";
+import { DownloadsDirSelect } from "@/components/DownloadsDirSelect";
 import { AppFooter } from "@/components/AppFooter";
 
 export default function App() {
@@ -48,8 +50,12 @@ export default function App() {
   }, [updateJob, removeJob]);
 
   const handleSubmitted = useCallback(() => {
+    // Уважаем prefers-reduced-motion: без плавной прокрутки
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     downloadsRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: reduced ? "auto" : "smooth",
       block: "start",
     });
     downloadsRef.current?.focus();
@@ -57,6 +63,18 @@ export default function App() {
 
   const handleReveal = (filePath: string) => {
     ipc.files.reveal(filePath);
+  };
+
+  // Повтор ошибавшейся/отменённой задачи — теми же параметрами
+  const handleRetry = (job: Job) => {
+    const input: CreateJobInput = {
+      url: job.url,
+      audioOnly: job.audioOnly,
+      videoQuality: job.videoQuality,
+      videoHeight: job.videoHeight,
+      audioQuality: job.audioQuality,
+    };
+    void addJob(input);
   };
 
   return (
@@ -78,6 +96,11 @@ export default function App() {
         <DownloadForm onSubmit={addJob} onSubmitted={handleSubmitted} />
       </section>
 
+      {/* Папка загрузок: текущий путь + нативный диалог выбора */}
+      <div className="mb-8">
+        <DownloadsDirSelect />
+      </div>
+
       <section
         ref={downloadsRef}
         tabIndex={-1}
@@ -94,6 +117,7 @@ export default function App() {
             onCancel={cancelJob}
             onDelete={deleteJob}
             onReveal={handleReveal}
+            onRetry={handleRetry}
           />
         )}
       </section>

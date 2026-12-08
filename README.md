@@ -173,7 +173,7 @@ npm test            # vitest run — 140 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление). Интернационализация — `i18n.test.ts` (детект языка, паритет каталогов ru/en), футер с версией — `appFooter.test.tsx`.
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление). Интернационализация — `i18n.test.ts` (детект языка, паритет каталогов ru/en), футер с версией — `appFooter.test.tsx`. UX и доступность — `jobActions.test.tsx` (двухшаговое удаление, retry), `jobProgressBar.test.tsx` (ARIA прогресса), `toast.test.tsx`, `downloadsDirSelect.test.tsx`.
 
 ## Релизы (semver, GitHub Actions)
 

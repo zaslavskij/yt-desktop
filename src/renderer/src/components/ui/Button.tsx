@@ -21,10 +21,11 @@ export default function Button({
     <button
       {...props}
       disabled={loading || props.disabled}
-      className={`bg-accent inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-white transition-colors ${
+      aria-disabled={isBlocked || undefined}
+      className={`bg-accent-solid inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-white transition-colors ${
         isBlocked
           ? "cursor-not-allowed opacity-50"
-          : "hover:bg-accent-hover cursor-pointer"
+          : "hover:bg-accent-solid-hover cursor-pointer"
       } ${props.className ?? ""}`}
     >
       {loading && <Spinner size={16} className="text-white" />}

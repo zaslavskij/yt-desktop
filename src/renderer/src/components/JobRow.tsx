@@ -10,9 +10,16 @@ interface JobRowProps {
   onCancel: (id: string) => void;
   onDelete: (id: string) => void;
   onReveal: (filePath: string) => void;
+  onRetry: (job: Job) => void;
 }
 
-export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
+export function JobRow({
+  job,
+  onCancel,
+  onDelete,
+  onReveal,
+  onRetry,
+}: JobRowProps) {
   const m = useMessages();
   const errorLabel =
     m.labels.error[isErrorCode(job.error) ? job.error : "unknown"];
@@ -21,7 +28,12 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
     <tr className="hover:bg-surface-2 transition-colors">
       <td className="max-w-xs px-4 py-3">
         <div className="flex items-center gap-2">
-          <p className="text-ink truncate font-medium">{job.title ?? job.id}</p>
+          <p
+            className="text-ink selectable truncate font-medium"
+            title={job.title ?? job.id}
+          >
+            {job.title ?? job.id}
+          </p>
           {job.status === "done" && (
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
@@ -45,7 +57,7 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
           <JobProgressBar job={job} />
         )}
         {job.status === "error" && (
-          <p className="text-danger mt-2 truncate text-sm">
+          <p className="text-danger selectable mt-2 text-sm">
             {errorLabel}
             {job.errorDetail && (
               <span className="text-ink-3"> — {job.errorDetail}</span>
@@ -53,7 +65,7 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
           </p>
         )}
         {job.status === "cancelled" && (
-          <p className="text-ink-3 mt-2 truncate text-sm">{errorLabel}</p>
+          <p className="text-ink-3 selectable mt-2 text-sm">{errorLabel}</p>
         )}
       </td>
 
@@ -69,6 +81,7 @@ export function JobRow({ job, onCancel, onDelete, onReveal }: JobRowProps) {
           onCancel={onCancel}
           onDelete={onDelete}
           onReveal={onReveal}
+          onRetry={onRetry}
         />
       </td>
     </tr>

@@ -26,6 +26,9 @@ function formatResolution(opt: Pick<VideoOption, "width" | "height">): string {
   return opt.width !== null ? `${opt.width}×${opt.height}` : `${opt.height}p`;
 }
 
+/** Ссылка считается валидной, если это http(s)-URL. */
+const URL_RE = /^https?:\/\//;
+
 interface DownloadFormProps {
   onSubmit: (input: CreateJobInput) => Promise<void> | void;
   onSubmitted?: () => void;
@@ -41,12 +44,19 @@ export default function DownloadForm({
   const { toast, showToast, hideToast } = useToast();
 
   const [url, setUrl] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [audioOnly, setAudioOnly] = useState(false);
   const [videoQuality, setVideoQuality] = useState<VideoQuality>("max");
   const [audioQuality, setAudioQuality] = useState<AudioQuality>("high");
   const [submitting, setSubmitting] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const prevUrlRef = useRef(url);
+  const urlInputRef = useRef<HTMLInputElement>(null);
+  /** Автопроба после вставки ссылки (срабатывает после применения значения). */
+  const autoProbeRef = useRef(false);
+  const dragCounterRef = useRef(0);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const disabledToast = () =>
     showToast(submitting ? m.form.toastBusy : m.form.toastNeedProbe);
@@ -81,15 +91,37 @@ export default function DownloadForm({
     if (patch.videoQuality !== undefined) setVideoQuality(patch.videoQuality);
   }, [probe, audioOnly, videoQuality]);
 
+  // Автопроба по вставке: событие paste приходит ДО onChange, поэтому
+  // запускаем пробу эффектом после применения нового значения (см. handlePaste)
+  useEffect(() => {
+    if (!autoProbeRef.current) return;
+    autoProbeRef.current = false;
+    if (URL_RE.test(url)) void runProbe(url);
+  }, [url, runProbe]);
+
   const handleProbe = async () => {
-    if (!url || !/^https?:\/\//.test(url)) return;
+    if (!url) return;
+    if (!URL_RE.test(url)) {
+      setUrlError(m.form.invalidUrl);
+      return;
+    }
+    setUrlError(null);
     await runProbe(url);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!url || probe.status !== "ready") {
+    if (!url) {
       disabledToast();
+      return;
+    }
+    if (!URL_RE.test(url)) {
+      setUrlError(m.form.invalidUrl);
+      return;
+    }
+    // Enter по полю / «Скачать» до готовности пробы — запускаем пробу сами
+    if (probe.status !== "ready") {
+      if (probe.status !== "loading") await runProbe(url);
       return;
     }
     if (submitting) {
@@ -110,6 +142,7 @@ export default function DownloadForm({
       });
       setUrl("");
       resetProbe();
+      showToast(m.form.added);
       onSubmitted?.();
     } catch (e) {
       showToast(errorMessage(e));
@@ -119,10 +152,82 @@ export default function DownloadForm({
   };
 
   const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
+  /** Вернуть фокус в поле ссылки (Escape/Tab в контекстном меню). */
+  const restoreFocus = useCallback(() => urlInputRef.current?.focus(), []);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     setCtxMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  // Вставка ссылки в поле — сразу проба метаданных (без лишнего клика)
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const text = e.clipboardData.getData("text").trim();
+    if (URL_RE.test(text)) autoProbeRef.current = true;
+  };
+
+  /* Drag & drop ссылки в форму: заполняем поле и запускаем пробу */
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current += 1;
+    setDragging(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault(); // иначе drop не сработает
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current -= 1;
+    if (dragCounterRef.current <= 0) {
+      dragCounterRef.current = 0;
+      setDragging(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setDragging(false);
+    const raw =
+      e.dataTransfer.getData("text/uri-list") ||
+      e.dataTransfer.getData("text/plain");
+    const dropped = raw
+      .split("\n")
+      .map((s) => s.trim())
+      .find((s) => URL_RE.test(s));
+    if (!dropped || dropped === url) return;
+    setUrlError(null);
+    setUrl(dropped);
+    autoProbeRef.current = true;
+  };
+
+  /* Табы «Видео / Аудио» — radiogroup с roving tabindex (как ThemeToggle) */
+  const selectTab = (audio: boolean) => {
+    if (controlsDisabled) {
+      disabledToast();
+      return;
+    }
+    setAudioOnly(audio);
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent, index: number) => {
+    let next: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown")
+      next = index === 0 ? 1 : 0;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+      next = index === 1 ? 0 : 1;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = 1;
+    if (next === null) return;
+    e.preventDefault();
+    if (controlsDisabled) {
+      disabledToast();
+      return;
+    }
+    setAudioOnly(next === 1);
+    tabRefs.current[next]?.focus();
   };
 
   const handleCtxPaste = async () => {
@@ -164,6 +269,8 @@ export default function DownloadForm({
     probe.status === "ready"
       ? (probe.data.previewUrl ?? probe.data.thumbnailUrl)
       : null;
+  // Название для alt-текста превью (сужение типа рядом с previewSrc)
+  const previewTitle = probe.status === "ready" ? probe.data.title : "";
 
   const videoOptions: QualityOption<VideoQuality>[] = videoOpts.map((opt) => ({
     value: opt.tier,
@@ -178,16 +285,30 @@ export default function DownloadForm({
   }));
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form
+      onSubmit={handleSubmit}
+      aria-busy={probe.status === "loading" || submitting}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`flex flex-col gap-4 ${dragging ? "ring-accent ring-offset-page rounded-xl ring-2 ring-offset-2" : ""}`}
+    >
       {/* Строка: Input + кнопка метаданных */}
       <div className="flex gap-2">
         <div className="flex-1" onContextMenu={handleContextMenu}>
           <Input
+            ref={urlInputRef}
             id="url"
             label={m.form.urlLabel}
             placeholder="https://youtube.com/watch?v=..."
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            error={urlError ?? undefined}
+            onChange={(e) => {
+              if (urlError) setUrlError(null);
+              setUrl(e.target.value);
+            }}
+            onPaste={handlePaste}
           />
         </div>
         <div className="flex items-end">
@@ -195,7 +316,7 @@ export default function DownloadForm({
             type="button"
             onClick={handleProbe}
             disabled={!url || probe.status === "loading"}
-            className="bg-accent enabled:hover:bg-accent-hover inline-flex h-[42px] items-center gap-2 rounded-lg px-4 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            className="bg-accent-solid enabled:hover:bg-accent-solid-hover inline-flex h-[42px] items-center gap-2 rounded-lg px-4 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             {probe.status === "loading" && (
               <Spinner size={14} className="text-white" />
@@ -214,6 +335,7 @@ export default function DownloadForm({
           x={ctxMenu.x}
           y={ctxMenu.y}
           onClose={closeCtxMenu}
+          returnFocus={restoreFocus}
           onPaste={handleCtxPaste}
           onClear={handleCtxClear}
         />
@@ -226,7 +348,10 @@ export default function DownloadForm({
         noFormats) && (
         <div className="flex flex-col gap-1">
           {probe.status === "loading" && (
-            <div className="text-ink-3 flex items-center gap-2 text-sm">
+            <div
+              role="status"
+              className="text-ink-3 flex items-center gap-2 text-sm"
+            >
               <Spinner size={14} className="text-ink-4" />
               <span>{m.form.fetchingMetadata}</span>
             </div>
@@ -239,10 +364,14 @@ export default function DownloadForm({
             </p>
           )}
           {probe.status === "failed" && (
-            <p className="text-danger text-sm">{m.form.error(probe.error)}</p>
+            <p role="alert" className="text-danger text-sm">
+              {m.form.error(probe.error)}
+            </p>
           )}
           {noFormats && (
-            <p className="text-warn text-sm">{m.form.metadataFailed}</p>
+            <p role="status" className="text-warn text-sm">
+              {m.form.metadataFailed}
+            </p>
           )}
         </div>
       )}
@@ -255,7 +384,7 @@ export default function DownloadForm({
             <img
               key={previewSrc}
               src={previewSrc}
-              alt={m.form.previewAlt}
+              alt={m.form.previewAlt(previewTitle)}
               className="h-auto max-w-[40%] rounded-lg"
               onError={(e) => {
                 // битую картинку прячем — сломанная иконка выглядит хуже пустоты
@@ -265,23 +394,24 @@ export default function DownloadForm({
           )}
           {audioOpts.length > 0 && (
             <div
-              role="tablist"
+              role="radiogroup"
+              aria-label={m.form.typeLabel}
               className={`border-line bg-surface-2 flex h-[42px] flex-1 rounded-lg border p-1 ${controlsDisabled ? "opacity-60" : ""}`}
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={!audioOnly}
-                onClick={() => {
-                  if (controlsDisabled) {
-                    disabledToast();
-                    return;
-                  }
-                  setAudioOnly(false);
+                role="radio"
+                aria-checked={!audioOnly}
+                aria-disabled={controlsDisabled || undefined}
+                tabIndex={!audioOnly ? 0 : -1}
+                ref={(el) => {
+                  tabRefs.current[0] = el;
                 }}
+                onClick={() => selectTab(false)}
+                onKeyDown={(e) => handleTabKeyDown(e, 0)}
                 className={`flex flex-1 items-center justify-center rounded-md px-4 text-sm font-medium transition-all ${
                   !audioOnly
-                    ? "bg-accent text-white shadow-sm"
+                    ? "bg-accent-solid text-white shadow-sm"
                     : controlsDisabled
                       ? "text-ink-4 cursor-not-allowed"
                       : "text-ink-2 hover:bg-surface-3"
@@ -291,18 +421,18 @@ export default function DownloadForm({
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={audioOnly}
-                onClick={() => {
-                  if (controlsDisabled) {
-                    disabledToast();
-                    return;
-                  }
-                  setAudioOnly(true);
+                role="radio"
+                aria-checked={audioOnly}
+                aria-disabled={controlsDisabled || undefined}
+                tabIndex={audioOnly ? 0 : -1}
+                ref={(el) => {
+                  tabRefs.current[1] = el;
                 }}
+                onClick={() => selectTab(true)}
+                onKeyDown={(e) => handleTabKeyDown(e, 1)}
                 className={`flex flex-1 items-center justify-center rounded-md px-4 text-sm font-medium transition-all ${
                   audioOnly
-                    ? "bg-accent text-white shadow-sm"
+                    ? "bg-accent-solid text-white shadow-sm"
                     : controlsDisabled
                       ? "text-ink-4 cursor-not-allowed"
                       : "text-ink-2 hover:bg-surface-3"

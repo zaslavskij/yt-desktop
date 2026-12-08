@@ -81,7 +81,10 @@ export const ru = {
     fetchingMetadata: "Получаем метаданные…",
     error: (msg: string) => `Ошибка: ${msg}`,
     metadataFailed: "Не удалось получить метаданные",
-    previewAlt: "Превью видео",
+    invalidUrl: "Некорректная ссылка",
+    added: "Задача добавлена в очередь",
+    previewAlt: (title: string) => `Превью видео: ${title}`,
+    typeLabel: "Тип загрузки",
     tabVideo: "Видео",
     tabAudio: "Аудио (MP3)",
     videoQualityLegend: "Качество видео",
@@ -90,6 +93,7 @@ export const ru = {
     submit: "Скачать",
   },
   contextMenu: {
+    label: "Меню поля ссылки",
     paste: "Вставить",
     clear: "Очистить",
   },
@@ -99,6 +103,9 @@ export const ru = {
   button: {
     loading: "Загрузка…",
   },
+  toast: {
+    close: "Закрыть",
+  },
   errorBoundary: {
     message: "Что-то пошло не так. Попробуйте перезагрузить приложение.",
     reload: "Перезагрузить",
@@ -107,6 +114,7 @@ export const ru = {
     videoBadge: "Видео",
     queued: "В очереди",
     processing: "Обработка…",
+    tableCaption: "Список загрузок",
     tableTitle: "Название",
     tableDate: "Дата",
     tableSize: "Размер",
@@ -114,6 +122,13 @@ export const ru = {
     showInFinder: "Показать в Finder",
     cancel: "Отмена",
     delete: "Удалить",
+    deleteConfirm: "Точно удалить?",
+    retry: "Повторить",
+    progressAria: (title: string) => `Загрузка: ${title}`,
+  },
+  downloadsDir: {
+    label: "Папка загрузок",
+    change: "Изменить",
   },
   notifications: {
     doneTitle: "Загрузка завершена",
