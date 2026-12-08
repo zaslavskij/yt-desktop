@@ -9,6 +9,9 @@ export const ERROR_CODES = [
   "title_failed",
   "download_failed",
   "file_missing",
+  "auth_required",
+  "rate_limited",
+  "cookies_failed",
   "unknown",
 ] as const;
 
@@ -52,6 +55,22 @@ export type Theme = (typeof THEMES)[number];
  */
 export const LANGUAGES = ["ru", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
+
+/**
+ * Браузеры для чтения cookies (--cookies-from-browser).
+ * Только те, что есть на macOS и поддерживает yt-dlp.
+ */
+export const COOKIES_BROWSERS = [
+  "chrome",
+  "safari",
+  "firefox",
+  "edge",
+  "brave",
+  "opera",
+  "vivaldi",
+  "chromium",
+] as const;
+export type CookiesBrowser = (typeof COOKIES_BROWSERS)[number];
 
 /** Все принимаемые значения качества видео, включая легаси из старых версий. */
 const VIDEO_QUALITY_ALIASES: Record<string, VideoQuality> = {
@@ -146,6 +165,11 @@ export type AppSettings = {
   theme: Theme;
   /** Язык интерфейса (сохраняется в settings.json; дефолт — по системной локали). */
   language: Language;
+  /**
+   * Браузер для чтения cookies (--cookies-from-browser); null — не использовать.
+   * Cookies нужны YouTube, чтобы не ловить «Sign in to confirm you're not a bot» и 429.
+   */
+  cookiesFromBrowser: CookiesBrowser | null;
 };
 
 /* ------------------------------------------------------------------ */
@@ -176,6 +200,7 @@ export const settingsPatchSchema = z.object({
   audioOnly: z.boolean().optional(),
   theme: z.enum(THEMES).optional(),
   language: z.enum(LANGUAGES).optional(),
+  cookiesFromBrowser: z.enum(COOKIES_BROWSERS).nullable().optional(),
 });
 
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

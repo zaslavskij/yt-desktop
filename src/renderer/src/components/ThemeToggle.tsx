@@ -1,7 +1,7 @@
 import type { Theme } from "@shared/types";
 import { useSettingsStore } from "@/stores/settings";
 import { useMessages } from "@/hooks/useMessages";
-import { nextTheme } from "@/lib/theme";
+import { THEME_SLIDER_ORDER, themeIndex } from "@/lib/theme";
 
 /** Иконки режимов темы (в стиле остальных SVG проекта). */
 const THEME_ICONS: Record<Theme, React.ReactNode> = {
@@ -54,26 +54,52 @@ const THEME_ICONS: Record<Theme, React.ReactNode> = {
 };
 
 /**
- * Кнопка переключения темы (правый верхний угол шапки).
- * Клик циклически меняет тему: светлая → тёмная → системная.
- * Тема применяется мгновенно (nativeTheme.themeSource в main)
- * и сохраняется в settings.json.
+ * Трёхпозиционный переключатель темы (правый верхний угол шапки):
+ * сегментированный слайдер «системная → светлая → тёмная» с бегунком.
+ * Клик по сегменту ставит тему напрямую (setTheme персистит выбор
+ * в settings.json и включает transition-окно theme-anim).
  */
 export function ThemeToggle() {
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
   const m = useMessages();
-  const next = nextTheme(theme);
 
   return (
-    <button
-      type="button"
-      onClick={() => void setTheme(next)}
-      title={m.theme.title(m.theme[theme], m.theme[next])}
-      aria-label={m.theme.aria(m.theme[theme], m.theme[next])}
-      className="border-line text-ink-2 hover:bg-surface-3 hover:text-ink cursor-pointer rounded-lg border p-2 transition-colors"
+    <div
+      role="radiogroup"
+      aria-label={m.theme.label}
+      title={m.theme.label}
+      className="border-line bg-surface-2 relative flex items-center gap-1 rounded-lg border p-1"
     >
-      {THEME_ICONS[theme]}
-    </button>
+      {/* Бегунок: ширина = сегмент (1/3 дорожки минус зазоры), шаг = сегмент + gap-1 */}
+      <div
+        aria-hidden="true"
+        className="theme-seg-thumb border-line bg-surface absolute top-1 bottom-1 left-1 w-[calc((100%_-_16px)/3)] rounded-md border shadow-sm"
+        style={{
+          transform: `translateX(calc(${themeIndex(theme)} * (100% + 4px)))`,
+        }}
+      />
+      {THEME_SLIDER_ORDER.map((t) => {
+        const active = t === theme;
+        return (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={m.theme[t]}
+            title={m.theme[t]}
+            onClick={() => void setTheme(t)}
+            className={`focus-visible:ring-accent/20 relative z-10 flex h-7 min-w-9 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+              active
+                ? "text-ink"
+                : "text-ink-3 hover:bg-surface-3 hover:text-ink"
+            }`}
+          >
+            {THEME_ICONS[t]}
+          </button>
+        );
+      })}
+    </div>
   );
 }

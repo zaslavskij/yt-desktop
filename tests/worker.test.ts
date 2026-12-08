@@ -250,6 +250,71 @@ describe("createJob: ошибки и отмена", () => {
   });
 });
 
+describe("cookies и классификация ошибок YouTube", () => {
+  it("cookies-аргументы уходят во все фазы yt-dlp (probe + title + download)", async () => {
+    process.env.FAKE_YTDLP_LOG = logFile;
+    fs.writeFileSync(logFile, "");
+    const w = createWorker({
+      downloadsDir: () => tmpDir,
+      cookiesFromBrowser: () => "chrome",
+    });
+    const job = w.createJob(makeInput());
+    await w.probeUrl("https://example.com/watch?v=test");
+    await waitUntil(
+      () => w.listJobs().find((j) => j.id === job.id)?.status === "done",
+      "задача завершилась",
+    );
+
+    const argLines = fs
+      .readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter((l) => l.startsWith("args:"));
+    expect(argLines).toHaveLength(3);
+    for (const line of argLines) {
+      expect(line).toContain("--cookies-from-browser chrome");
+    }
+    w.deleteJob(job.id);
+  });
+
+  it("botcheck на фазе заголовка → auth_required с подсказкой", async () => {
+    process.env.FAKE_YTDLP_MODE = "botcheck";
+    const job = createJob(makeInput());
+    await waitUntil(() => jobById(job.id)?.status === "error", "задача упала");
+
+    const failed = jobById(job.id)!;
+    expect(failed.error).toBe("auth_required");
+    expect(failed.errorDetail).toContain("требует подтвердить");
+    expect(failed.errorDetail).toContain("cookies");
+    deleteJob(job.id);
+  });
+
+  it("botcheck на фазе загрузки → auth_required", async () => {
+    process.env.FAKE_YTDLP_MODE = "botcheck-dl";
+    const job = createJob(makeInput());
+    await waitUntil(() => jobById(job.id)?.status === "error", "задача упала");
+    expect(jobById(job.id)?.error).toBe("auth_required");
+    deleteJob(job.id);
+  });
+
+  it("HTTP 429 → rate_limited с подсказкой", async () => {
+    process.env.FAKE_YTDLP_MODE = "ratelimit";
+    const job = createJob(makeInput());
+    await waitUntil(() => jobById(job.id)?.status === "error", "задача упала");
+
+    const failed = jobById(job.id)!;
+    expect(failed.error).toBe("rate_limited");
+    expect(failed.errorDetail).toContain("429");
+    deleteJob(job.id);
+  });
+
+  it("probe: botcheck → ошибка auth_required с подсказкой", async () => {
+    process.env.FAKE_YTDLP_MODE = "botcheck";
+    await expect(probeUrl("https://example.com/x")).rejects.toThrow(
+      /требует подтвердить/,
+    );
+  });
+});
+
 describe("deleteJob", () => {
   it("удаляет задачу и скачанный файл", async () => {
     const job = createJob(makeInput());

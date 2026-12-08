@@ -37,6 +37,8 @@ app.whenReady().then(() => {
     downloadsDir: () => getSettings().downloadsDir,
     // Язык строк доменного слоя (ошибки yt-dlp и т. п.) — из настроек
     language: () => getSettings().language,
+    // Cookies из браузера для yt-dlp (--cookies-from-browser) — из настроек
+    cookiesFromBrowser: () => getSettings().cookiesFromBrowser,
     storage: createFileJobStorage(
       path.join(app.getPath("userData"), "jobs.json"),
     ),

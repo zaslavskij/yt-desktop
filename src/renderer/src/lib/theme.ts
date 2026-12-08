@@ -6,11 +6,13 @@
  */
 import type { Theme } from "@shared/types";
 
-/** Порядок цикла переключения темы кнопкой. */
-export const THEME_ORDER: readonly Theme[] = ["light", "dark", "system"];
+/**
+ * Порядок позиций переключателя-слайдера слева направо:
+ * «как в системе» → светлая → тёмная.
+ */
+export const THEME_SLIDER_ORDER: readonly Theme[] = ["system", "light", "dark"];
 
-/** Следующая тема в цикле: light → dark → system → light. */
-export function nextTheme(current: Theme): Theme {
-  const i = THEME_ORDER.indexOf(current);
-  return THEME_ORDER[(i + 1) % THEME_ORDER.length];
+/** Позиция бегунка слайдера (0/1/2) для темы. */
+export function themeIndex(theme: Theme): number {
+  return THEME_SLIDER_ORDER.indexOf(theme);
 }

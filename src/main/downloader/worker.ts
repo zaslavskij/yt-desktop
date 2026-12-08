@@ -8,7 +8,8 @@ import { JobStore } from "./jobStore";
 import type { JobStorage } from "./jobStorage";
 import { createJobQueue } from "./queue";
 import { createJobRunner, type RunnerDeps } from "./jobRunner";
-import { jsRuntimeArgs, summarizeFormats } from "./formats";
+import { cookiesArgs, jsRuntimeArgs, summarizeFormats } from "./formats";
+import { classifyYtdlpError, classifiedMessage } from "./ytdlpErrors";
 import { runYtDlp } from "./ytDlp";
 import { ytdlpBin, jsRuntimeBin } from "../paths";
 import { IpcError } from "../../shared/types";
@@ -40,6 +41,8 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
     // Язык строк ошибок по умолчанию — русский (в проде инжектируется
     // из настроек через initWorker, как и downloadsDir)
     language: () => "ru",
+    // Cookies из браузера по умолчанию выключены (в проде — из настроек)
+    cookiesFromBrowser: () => null,
     ...next,
   };
   const store = new JobStore();
@@ -76,9 +79,22 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
         "-J",
         "--no-playlist",
         ...jsRuntimeArgs(jsRuntimeBin()),
+        ...cookiesArgs(deps.cookiesFromBrowser()),
         url,
       ]);
       if (res.code !== 0) {
+        // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
+        const cls = classifyYtdlpError(res.stderrTail);
+        if (cls)
+          throw new IpcError(
+            cls,
+            classifiedMessage(
+              m,
+              cls,
+              res.stderrTail,
+              deps.cookiesFromBrowser(),
+            ),
+          );
         throw new IpcError(
           "probe_failed",
           m.domain.probeExit(res.code, res.stderrTail),

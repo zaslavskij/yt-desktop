@@ -47,6 +47,15 @@ export function jsRuntimeArgs(
   return rt ? ["--js-runtimes", `${rt.name}:${rt.bin}`] : [];
 }
 
+/**
+ * Аргументы --cookies-from-browser для yt-dlp (единое место конструирования).
+ * Cookies нужны YouTube, чтобы не ловить «Sign in to confirm you're not a bot»
+ * и HTTP 429. null — не использовать (браузер не выбран в настройках).
+ */
+export function cookiesArgs(browser: string | null | undefined): string[] {
+  return browser ? ["--cookies-from-browser", browser] : [];
+}
+
 function isStoryboard(f: RawFormat): boolean {
   return (
     f.protocol === "mhtml" ||
@@ -307,11 +316,13 @@ export function buildYtdlpArgs(
   req: DownloadRequest,
   ffmpegLocation?: string | null,
   jsRuntime?: { name: string; bin: string } | null,
+  cookiesBrowser?: string | null,
 ): string[] {
   const ffmpegArgs = ffmpegLocation
     ? ["--ffmpeg-location", ffmpegLocation]
     : [];
   const jsArgs = jsRuntimeArgs(jsRuntime);
+  const cookieArgs = cookiesArgs(cookiesBrowser);
   const cap = req.videoHeight ?? LEGACY_TIER_CAP[req.videoQuality];
   const mediaArgs = req.audioOnly
     ? [
@@ -328,6 +339,7 @@ export function buildYtdlpArgs(
   return [
     ...ffmpegArgs,
     ...jsArgs,
+    ...cookieArgs,
     ...mediaArgs,
     "--output",
     req.outputTemplate,

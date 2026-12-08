@@ -11,6 +11,10 @@
  *   probe-fail    — падает на фазе пробы (-J)
  *   probe-broken  — на фазе пробы печатает невалидный JSON
  *   probe-hang    — висит на фазе пробы
+ *   botcheck      — падает во всех фазах: «Sign in to confirm you're not a bot»
+ *   botcheck-dl   — как botcheck, но только на фазе загрузки
+ *   ratelimit     — падает во всех фазах: HTTP Error 429
+ *   cookiesfail   — падает во всех фазах: не удалось прочитать cookies браузера
  *
  * FAKE_YTDLP_LOG — путь к логу запусков.
  */
@@ -82,12 +86,27 @@ const fakeInfo = {
 
 const phase = isTitle ? "title" : isProbe ? "probe" : "download";
 
+/** Ошибки YouTube: падают во всех фазах с соответствующим выводом stderr. */
+const youtubeFailures = {
+  botcheck:
+    "ERROR: [youtube] test: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication.",
+  ratelimit:
+    "WARNING: [youtube] test: Unable to download webpage: HTTP Error 429: Too Many Requests (caused by <HTTPError 429: Too Many Requests>)",
+  cookiesfail:
+    "ERROR: unable to extract cookies from chrome: could not find cookies database",
+};
+
 if (process.env.FAKE_YTDLP_LOG) {
   fs.appendFileSync(process.env.FAKE_YTDLP_LOG, `${phase}:${jobId}\n`);
   fs.appendFileSync(
     process.env.FAKE_YTDLP_LOG,
     `args:${phase}:${args.join(" ")}\n`,
   );
+}
+
+if (youtubeFailures[mode]) {
+  console.error(youtubeFailures[mode]);
+  process.exit(1);
 }
 
 if (isProbe) {
@@ -110,6 +129,9 @@ if (isProbe) {
     console.log("Fake Video");
     process.exit(0);
   }
+} else if (mode === "botcheck-dl") {
+  console.error(youtubeFailures.botcheck);
+  process.exit(1);
 } else if (mode === "fail") {
   fs.writeFileSync(`${outFile}.part`, "PARTIAL");
   console.error("fake yt-dlp: simulated failure");

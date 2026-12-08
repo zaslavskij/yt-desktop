@@ -3,7 +3,12 @@
  * Тип Messages выводится из этого объекта: en.ts обязан повторять его
  * полностью (компилятор проверит несовпадение ключей и сигнатур).
  */
-import type { AudioQuality, ErrorCode, VideoQuality } from "../types";
+import type {
+  AudioQuality,
+  CookiesBrowser,
+  ErrorCode,
+  VideoQuality,
+} from "../types";
 
 export const ru = {
   app: {
@@ -18,15 +23,31 @@ export const ru = {
   language: {
     label: "Язык интерфейса",
   },
+  /** Cookies YouTube: выбор браузера для --cookies-from-browser. */
+  cookies: {
+    label: "Cookies YouTube",
+    off: "Не использовать",
+    hint: "Cookies читаются из вашего браузера только для запросов к YouTube (yt-dlp) — приложение их не сохраняет и не передаёт третьим лицам.",
+    keychainHint:
+      "macOS может запросить доступ к Keychain — выберите «Разрешить всегда».",
+    chrome: "Chrome",
+    safari: "Safari",
+    firefox: "Firefox",
+    edge: "Edge",
+    brave: "Brave",
+    opera: "Opera",
+    vivaldi: "Vivaldi",
+    chromium: "Chromium",
+  } satisfies Record<
+    "label" | "off" | "hint" | "keychainHint" | CookiesBrowser,
+    string
+  >,
   theme: {
     light: "Светлая",
     dark: "Тёмная",
     system: "Системная",
-    /** title кнопки темы; регистр подстраивается внутри каталога. */
-    title: (cur: string, next: string) =>
-      `Тема: ${cur.toLowerCase()} (нажмите — ${next.toLowerCase()})`,
-    aria: (cur: string, next: string) =>
-      `Тема интерфейса: ${cur}. Нажмите, чтобы переключить на ${next.toLowerCase()}`,
+    /** Общий title/aria-label переключателя темы (группа сегментов). */
+    label: "Тема интерфейса",
   },
   labels: {
     error: {
@@ -34,6 +55,9 @@ export const ru = {
       title_failed: "Не удалось получить название",
       download_failed: "Ошибка загрузки",
       file_missing: "Файл не найден",
+      auth_required: "Требуется вход в YouTube",
+      rate_limited: "YouTube ограничил запросы",
+      cookies_failed: "Не удалось прочитать cookies",
       unknown: "Неизвестная ошибка",
     } satisfies Record<ErrorCode, string>,
     videoQuality: {
@@ -117,6 +141,12 @@ export const ru = {
       `yt-dlp завершился с кодом ${code}${tail ? ` — ${tail}` : ""}`,
     fileMissing: "Файл не найден после загрузки",
     fileMissingDetail: "Файл не найден — возможно, удалён или перемещён",
+    authRequired: (tail: string) =>
+      `YouTube требует подтвердить, что вы не бот. Включите чтение cookies из браузера в настройках (шапка приложения) и повторите${tail ? ` — ${tail}` : ""}`,
+    rateLimited: (tail: string) =>
+      `YouTube временно ограничил запросы (HTTP 429). Подождите немного или включите чтение cookies из браузера в настройках${tail ? ` — ${tail}` : ""}`,
+    cookiesFailed: (browser: string, tail: string) =>
+      `Не удалось прочитать cookies${browser ? ` из браузера ${browser}` : ""}. Убедитесь, что браузер установлен и вы вошли в YouTube${tail ? ` — ${tail}` : ""}`,
   },
 };
 
