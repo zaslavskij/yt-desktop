@@ -1,224 +1,298 @@
 # YT Desktop
 
-Десктопный macOS-загрузчик видео на базе Electron + React + yt-dlp + ffmpeg.
-Порт веб-версии [yt-downloader](../yt-downloader/) в нативное `.app`-приложение.
+[![CI](https://github.com/zaslavskij/yt-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/zaslavskij/yt-desktop/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/zaslavskij/yt-desktop)](https://github.com/zaslavskij/yt-desktop/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Быстрый старт
+**English** | [Русский](README.ru.md)
 
-```bash
-# 1. Установить зависимости
-npm install
+A native macOS video downloader built on Electron + React + yt-dlp + ffmpeg.
+A port of the single-page `yt-downloader` web app to a native `.app` bundle.
 
-# 2. Скачать sidecar-бинари (yt-dlp + ffmpeg + ffprobe + deno)
-npm run fetch-bins
+<!-- Screenshot: put a window capture into docs/screenshot-main.png and uncomment the block:
+<p align="center">
+  <img src="docs/screenshot-main.png" alt="YT Desktop main window" width="760">
+</p>
+-->
 
-# 3. Запустить в dev-режиме
-npm run dev
-```
+## Features
 
-## Скрипты
+- **Video and audio** — downloading powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp): YouTube and every other site it supports.
+- **Three quality levels** — `max` / `medium` / `min` with an estimated file size before downloading; audio is MP3 (high or low quality) with a size estimate too.
+- **Preview and metadata** — thumbnail, title, duration and available formats appear right after you paste a link (auto-probe).
+- **Download queue** — jobs are processed one by one with live progress and speed; unfinished downloads resume automatically after a restart.
+- **Job history** — stored locally and kept across restarts; errors come with clear hints.
+- **Drag & drop** — just drop a link into the app window; the input field has a "Paste" / "Clear" context menu.
+- **Native macOS notifications** — on completion and errors; clicking a notification reveals the file in Finder.
+- **Themes** — light, dark and system, with smooth switching.
+- **Russian and English** interface.
+- **YouTube cookies** (optional) — bypass "Sign in to confirm you're not a bot" and HTTP 429 using your browser's cookies (see "Privacy and cookies").
+- **Convenience** — custom downloads folder, two-step deletion, retry on error, ARIA accessibility and AA contrast.
 
-| Команда                | Описание                       |
-| ---------------------- | ------------------------------ |
-| `npm run dev`          | Запуск в dev-режиме (HMR)      |
-| `npm run build`        | Сборка main/preload/renderer   |
-| `npm run build:mac`    | Сборка + упаковка в .app/.dmg  |
-| `npm run typecheck`    | Проверка типов (tsc)           |
-| `npm test`             | Тесты (vitest)                 |
-| `npm run lint`         | ESLint                         |
-| `npm run format`       | Prettier — автоформат          |
-| `npm run format:check` | Prettier — проверка без записи |
-| `npm run fetch-bins`   | Скачать все sidecar-бинари     |
+## Contents
 
-## Sidecar-бинари
+- [Installation](#installation)
+- [Development](#development)
+- [Sidecar binaries](#sidecar-binaries)
+- [Building the macOS .app](#building-the-macos-app)
+- [Architecture](#architecture)
+- [Tests](#tests)
+- [Releases](#releases-semver-github-actions)
+- [Privacy and cookies](#privacy-and-cookies)
+- [Disclaimer](#disclaimer)
+- [License](#license)
 
-Приложение использует четыре внешних бинаря (упаковываются в `.app`):
+## Installation
 
-| Бинарь    | Назначение                              | Источник           | Архитектура | Размер  |
-| --------- | --------------------------------------- | ------------------ | ----------- | ------- |
-| `yt-dlp`  | Скачивание видео (standalone, Python)   | GitHub Releases    | universal   | ~35 МБ  |
-| `ffmpeg`  | Конвертация аудио/мерж потоков          | evermeet.cx (LGPL) | x86_64 ¹    | ~77 МБ  |
-| `ffprobe` | Метаданные медиафайлов                  | martin-riedl.de ²  | arm64       | ~63 МБ  |
-| `deno`    | JS-рантайм для YouTube-экстракции (EJS) | GitHub Releases    | universal   | ~171 МБ |
+### Where to get it and what to send to a friend
 
-> ¹ ffmpeg x86_64 работает через Rosetta на Apple Silicon.  
-> ² evermeet.cx агрессивно rate-limit'ит (HTTP 429); скрипт автоматически переключается на martin-riedl.de fallback (arm64-only).
+Ready-to-use builds are on the [releases page](https://github.com/zaslavskij/yt-desktop/releases):
 
-**Итого:** ~347 МБ. Бинари кладутся в `resources/bin/` и упаковываются в `.app` при сборке через `extraResources`.
+- **DMG** — `YT Desktop-<version>-arm64.dmg` (e.g. `YT Desktop-0.8.1-arm64.dmg`, ~288 MB — size is approximate).
+  It is a single file containing the `.app` with all four sidecar binaries.
+- **ZIP** — `YT Desktop-<version>-arm64-mac.zip` — works too.
 
-### Загрузка отдельных бинарей
+### Requirements for the recipient's Mac
 
-```bash
-node scripts/fetch-bins.mjs                  # все
-node scripts/fetch-bins.mjs --only deno       # только deno
-node scripts/fetch-bins.mjs --only ffmpeg     # только ffmpeg
-```
+| Requirement               | Why                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Apple Silicon** (M1–M4) | The build is arm64-only; it will not run on Intel                                              |
+| **Rosetta 2**             | ffmpeg is built for x86_64 (runs via Rosetta). Install with `softwareupdate --install-rosetta` |
 
-### Переопределение путей
+### Bypassing Gatekeeper
 
-В dev-режиме можно указать свои пути через переменные окружения:
+The app is signed adhoc (without a Developer ID) → macOS will show "unknown developer".
+Re-signing is done automatically by the `afterSign` hook (`scripts/after-sign.mjs`) **inside** electron-builder —
+before packaging DMG/ZIP, so the artifacts contain a correctly signed `.app`.
 
-```bash
-YTDLP_PATH=/usr/local/bin/yt-dlp FFMPEG_PATH=/usr/local/bin/ffmpeg npm run dev
-FFPROBE_PATH=/usr/local/bin/ffprobe npm run dev
-DENO_PATH=/opt/homebrew/bin/deno npm run dev
-# Или через общий JS_RUNTIME_PATH (имя берётся из basename):
-JS_RUNTIME_PATH=/usr/local/bin/node npm run dev
-```
+**For the user:** drag the `.app` from the DMG into `/Applications`, then:
 
-> **Примечание:** Homebrew-бинари непригодны для `build:mac` (динамические линки на Cellar).
-> Для sidecar используйте только статические сборки.
+- **macOS 14 and earlier:** right-click → "Open" → "Open". No terminal needed.
+- **macOS 15 (Sequoia):** double-click at first launch → "unknown developer" appears →
+  System Settings → Privacy & Security → "Open Anyway".
 
-## Сборка macOS .app
-
-```bash
-npm run build:mac
-# Результат: dist/YT Desktop-0.1.0-arm64.dmg и dist/YT Desktop-0.1.0-arm64-mac.zip
-```
-
-### Требования для сборки
-
-| Файл                           | Назначение             | Статус                                                     |
-| ------------------------------ | ---------------------- | ---------------------------------------------------------- |
-| `resources/icon.icns`          | Иконка приложения      | ✓ placeholder (генерируется `python3 scripts/gen-icon.py`) |
-| `build/entitlements.mac.plist` | Права hardened Runtime | ✓ готово                                                   |
-| `resources/bin/*`              | Sidecar-бинари         | ✓ скачиваются `npm run fetch-bins`                         |
-
-### Подпись и нотаризация
-
-Для распространения вне своего Mac нужен Apple Developer ID:
-
-1. `hardenedRuntime: true` и entitlements уже настроены в `electron-builder.yml`
-2. Добавить `CSC_NAME="Developer ID Application: ..." npm run build:mac`
-3. Для нотаризации: `@electron/notarize` + Apple ID с app-specific password
-
-## Распространение
-
-### Что отправлять другу
-
-**DMG** — `dist/YT Desktop-0.1.0-arm64.dmg` (~288 МБ). Это один файл, внутри `.app` со всеми четырьмя sidecar-бинарями. ZIP (`YT Desktop-0.1.0-arm64-mac.zip`, ~288 МБ) тоже подходит.
-
-### Требования к Mac получателя
-
-| Требование                      | Почему                                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **Apple Silicon** (M1/M2/M3/M4) | Сборка только arm64; на Intel не запустится                                                         |
-| **Rosetta 2**                   | ffmpeg собран под x86_64 (запускается через Rosetta). Установка: `softwareupdate --install-rosetta` |
-
-### Обход Gatekeeper
-
-Приложение подписано adhoc (без Developer ID) → macOS покажет «неизвестный разработчик».
-Переподпись выполняется автоматически хуком `afterSign` (`scripts/after-sign.mjs`) **внутри** electron-builder —
-до упаковки DMG/ZIP, поэтому артефакты содержат корректно подписанный `.app`.
-
-**Другу:** перетащить `.app` из DMG в `/Applications`, затем:
-
-- **macOS 14 и ранее:** right-click → «Открыть» → «Открыть». Без терминала.
-- **macOS 15 (Sequoia):** при первом запуске дважды кликнуть → появится «неизвестный разработчик» →
-  Параметры системы → Конфиденциальность и безопасность → «Открыть всё равно».
-
-Если всё же «повреждено» (старая сборка или сбой передачи):
+If the app still shows as "damaged" (an old build or a transfer failure):
 
 ```bash
 xattr -cr /Applications/YT\ Desktop.app
 ```
 
-### Путь к полноценной подписи
+To distribute without the Gatekeeper workaround you need an Apple Developer ID — see "Signing and notarization".
 
-Для распространения без `xattr` нужен Apple Developer ID:
+## Development
 
-1. `hardenedRuntime: true` и entitlements уже настроены в `electron-builder.yml`
-2. `CSC_NAME="Developer ID Application: ..." npm run build:mac`
-3. Нотаризация: `@electron/notarize` + Apple ID с app-specific password
+### Requirements
 
-## Архитектура
+- **Node.js ≥ 22.12** (required by `electron`; `electron-vite` also allows 20.19+) and npm.
+- macOS — for building the `.app`; the resulting build is arm64 (Apple Silicon).
+
+### Quick start
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Fetch sidecar binaries (yt-dlp + ffmpeg + ffprobe + deno)
+npm run fetch-bins
+
+# 3. Run in dev mode
+npm run dev
+```
+
+### Scripts
+
+| Command                | Description                      |
+| ---------------------- | -------------------------------- |
+| `npm run dev`          | Run in dev mode (HMR)            |
+| `npm run build`        | Build main/preload/renderer      |
+| `npm run build:mac`    | Build + package into .app/.dmg   |
+| `npm run typecheck`    | Type checking (tsc)              |
+| `npm test`             | Tests (vitest)                   |
+| `npm run test:watch`   | Tests in watch mode              |
+| `npm run lint`         | ESLint                           |
+| `npm run format`       | Prettier — format                |
+| `npm run format:check` | Prettier — check without writing |
+| `npm run fetch-bins`   | Download all sidecar binaries    |
+
+## Sidecar binaries
+
+The app uses four external binaries (bundled into the `.app`):
+
+| Binary    | Purpose                                 | Source             | Architecture | Size    |
+| --------- | --------------------------------------- | ------------------ | ------------ | ------- |
+| `yt-dlp`  | Video downloading (standalone, Python)  | GitHub Releases    | universal    | ~35 MB  |
+| `ffmpeg`  | Audio conversion / stream merging       | evermeet.cx (LGPL) | x86_64 ¹     | ~77 MB  |
+| `ffprobe` | Media file metadata                     | martin-riedl.de ²  | arm64        | ~63 MB  |
+| `deno`    | JS runtime for YouTube extraction (EJS) | GitHub Releases    | universal    | ~171 MB |
+
+> ¹ ffmpeg x86_64 runs via Rosetta on Apple Silicon.
+> ² evermeet.cx aggressively rate-limits (HTTP 429); the script automatically falls back to martin-riedl.de (arm64-only).
+
+**Total:** ~347 MB (approximate). Binaries go into `resources/bin/` and are bundled into the `.app` at build time via `extraResources`.
+
+### Downloading individual binaries
+
+```bash
+node scripts/fetch-bins.mjs                  # all
+node scripts/fetch-bins.mjs --only deno       # deno only
+node scripts/fetch-bins.mjs --only ffmpeg     # ffmpeg only
+```
+
+### Overriding paths
+
+In dev mode you can point to your own binaries via environment variables:
+
+```bash
+YTDLP_PATH=/usr/local/bin/yt-dlp FFMPEG_PATH=/usr/local/bin/ffmpeg npm run dev
+FFPROBE_PATH=/usr/local/bin/ffprobe npm run dev
+DENO_PATH=/opt/homebrew/bin/deno npm run dev
+# Or the shared JS_RUNTIME_PATH (the name is taken from the basename):
+JS_RUNTIME_PATH=/usr/local/bin/node npm run dev
+```
+
+> **Note:** Homebrew binaries are not suitable for `build:mac` (dynamic links into Cellar).
+> For sidecar use static builds only.
+
+### Environment variables
+
+| Variable                  | Default | Description                                        |
+| ------------------------- | ------- | -------------------------------------------------- |
+| `YTDLP_PATH`              | —       | Override the path to yt-dlp                        |
+| `FFMPEG_PATH`             | —       | Override the path to ffmpeg                        |
+| `FFPROBE_PATH`            | —       | Override the path to ffprobe                       |
+| `DENO_PATH`               | —       | Override the path to deno                          |
+| `JS_RUNTIME_PATH`         | —       | Override the JS runtime (name taken from basename) |
+| `CANCEL_SIGKILL_DELAY_MS` | `5000`  | SIGKILL delay after SIGTERM when cancelling a job  |
+
+## Building the macOS .app
+
+```bash
+npm run build:mac
+# Result: dist/YT Desktop-<version>-arm64.dmg and dist/YT Desktop-<version>-arm64-mac.zip
+```
+
+### Build requirements
+
+| File                           | Purpose          | Status                                                     |
+| ------------------------------ | ---------------- | ---------------------------------------------------------- |
+| `resources/icon.icns`          | App icon         | ✓ placeholder (generated by `python3 scripts/gen-icon.py`) |
+| `build/entitlements.mac.plist` | Hardened runtime | ✓ ready                                                    |
+| `resources/bin/*`              | Sidecar binaries | ✓ fetched by `npm run fetch-bins`                          |
+
+### Signing and notarization
+
+To distribute outside your own Mac you need an Apple Developer ID:
+
+1. `hardenedRuntime: true` and entitlements are already configured in `electron-builder.yml`
+2. Add `CSC_NAME="Developer ID Application: ..." npm run build:mac`
+3. For notarization: `@electron/notarize` + an Apple ID with an app-specific password
+
+## Architecture
 
 ```
 src/
 ├── shared/
-│   ├── types.ts             — типы Job, ErrorCode, Language, IPC-контракт, Zod-схемы
-│   └── i18n/                — каталоги сообщений (ru/en), detectLanguage
-├── main/                    — main-процесс Electron
+│   ├── types.ts             — types Job, ErrorCode, Language, IPC contract, Zod schemas
+│   └── i18n/                — message catalogs (ru/en), detectLanguage
+├── main/                    — Electron main process
 │   ├── index.ts             — BrowserWindow, lifecycle, initWorker
-│   ├── ipc.ts               — типизированные ipcMain.handle (IpcChannels, zod)
-│   ├── settings.ts          — настройки с персистом в userData/settings.json
-│   ├── paths.ts             — резолв путей к 4 бинарям (sidecar → env → PATH)
+│   ├── ipc.ts               — typed ipcMain.handle (IpcChannels, zod)
+│   ├── settings.ts          — settings persisted to userData/settings.json
+│   ├── paths.ts             — resolving paths to the 4 binaries (sidecar → env → PATH)
 │   ├── files.ts             — pickDownloadedFile, sanitizeFileName, renameDownloadedFile, removeJobFiles
-│   ├── notifications.ts     — нативные оповещения macOS (done/error, клик → reveal/focus)
+│   ├── notifications.ts     — native macOS notifications (done/error, click → reveal/focus)
 │   └── downloader/
-│       ├── worker.ts        — фасад воркера + гидратация истории задач
-│       ├── jobStore.ts      — репозиторий задач (CRUD + события + персист через JobStorage)
-│       ├── jobStorage.ts    — файловое хранилище истории задач (userData/jobs.json)
-│       ├── queue.ts         — очередь (MAX_CONCURRENT=1)
-│       ├── jobRunner.ts     — 2 фазы (title → download), отмена SIGTERM→SIGKILL
-│       ├── events.ts        — шина событий задач (updated/deleted, без Electron)
-│       ├── ytDlp.ts         — адаптер spawn yt-dlp (runYtDlp)
-│       ├── formats.ts       — buildYtdlpArgs, summarizeFormats (превью/thumbnail)
+│       ├── worker.ts        — worker facade + job history hydration
+│       ├── jobStore.ts      — job repository (CRUD + events + persistence via JobStorage)
+│       ├── jobStorage.ts    — file storage of job history (userData/jobs.json)
+│       ├── queue.ts         — queue (MAX_CONCURRENT=1)
+│       ├── jobRunner.ts     — 2 phases (title → download), SIGTERM→SIGKILL cancellation
+│       ├── events.ts        — job event bus (updated/deleted, no Electron)
+│       ├── ytDlp.ts         — yt-dlp spawn adapter (runYtDlp)
+│       ├── ytdlpErrors.ts   — YouTube/cookies error classifier (auth_required, rate_limited…)
+│       ├── formats.ts       — buildYtdlpArgs, cookiesArgs, jsRuntimeArgs, summarizeFormats, preview
 │       └── progress.ts      — parseProgressLine (% / speed)
-├── preload/index.ts         — contextBridge → window.api (типы из IpcChannels)
+├── preload/index.ts         — contextBridge → window.api (types from IpcChannels)
 └── renderer/src/            — React 19 + Tailwind 4
-    ├── App.tsx              — корневой layout
-    ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, etc.
-    │   │                      ContextMenu, QualityOptionList
+    ├── App.tsx              — root layout
+    ├── index.css            — Tailwind + semantic theme tokens (surface/ink/accent…)
+    ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar,
+    │   │                      ContextMenu, QualityOptionList, EmptyState, CookiesSelect,
+    │   │                      DownloadsDirSelect, ThemeToggle, LanguageSelect, AppFooter
     │   └── ui/              — Button, Input, Spinner, Toast, ErrorBoundary
-    ├── hooks/               — useProbe, useToast, useMessages (каталог i18n)
+    ├── hooks/               — useProbe, useToast, useMessages (i18n catalog)
     ├── stores/              — Zustand (jobs.ts, settings.ts)
-    └── lib/                 — ipc.ts (window.api), format.ts, theme.ts
+    └── lib/                 — ipc.ts (window.api), errors.ts (IPC error parsing), format.ts,
+                               theme.ts, reconcileProbe.ts, clipboard.ts
 ```
 
-## Тесты
+## Tests
 
 ```bash
-npm test            # vitest run — 140 тестов
+npm test            # vitest run — 190 tests
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции (`files.test.ts`), воркер — очередь, фазы, отмена, удаление (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`). Компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom), оповещения о завершении/ошибке загрузки (`notifications.test.ts`). Персист истории задач — `jobStorage.test.ts` (файловое хранилище) и `jobStore.test.ts` (дебаунс записи, восстановление). Интернационализация — `i18n.test.ts` (детект языка, паритет каталогов ru/en), футер с версией — `appFooter.test.tsx`. UX и доступность — `jobActions.test.tsx` (двухшаговое удаление, retry), `jobProgressBar.test.tsx` (ARIA прогресса), `toast.test.tsx`, `downloadsDirSelect.test.tsx`.
+Coverage by layer:
 
-## Релизы (semver, GitHub Actions)
+- **Progress parser and format logic** — `progress.test.ts`, `formats.test.ts` (including `--js-runtimes`, `cookiesArgs`, video/audio size estimates).
+- **File operations** — `files.test.ts` (`sanitizeFileName`, renaming, removal).
+- **Worker** — `worker.test.ts`: queue, phases, cancellation, deletion, history persistence and auto-resume after restart — against a fake yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, modes via `FAKE_YTDLP_MODE`).
+- **Settings and yt-dlp adapter** — `settings.test.ts` (electron mocked), `ytDlp.test.ts` (`tailLines`).
+- **IPC errors and form reconciliation** — `errors.test.ts`, `reconcileProbe.test.ts`.
+- **Theme** — `theme.test.ts` (slider order), `themeToggle.test.tsx` (component).
+- **Notifications** — `notifications.test.ts` (`notificationFor` + jobEvents subscription).
+- **Job history persistence** — `jobStorage.test.ts`, `jobStore.test.ts` (debounced writes, restore).
+- **Internationalization and footer** — `i18n.test.ts` (language detection, ru/en catalog parity), `appFooter.test.tsx`.
+- **YouTube and cookies errors** — `ytdlpErrors.test.ts` (bot-check/429/cookies-failure classifier), `cookiesSelect.test.tsx`.
+- **Component smoke and UX/accessibility** — `downloadForm.test.tsx` (jsdom + Testing Library), `jobActions.test.tsx` (two-step delete, retry), `jobProgressBar.test.tsx` (ARIA), `toast.test.tsx`, `downloadsDirSelect.test.tsx`, `jobRow.test.tsx` (copying the error text).
 
-Релизный процесс автоматизирован через [release-please](https://github.com/googleapis/release-please):
+## Releases (semver, GitHub Actions)
 
-1. Изменения идут через PR с заголовком по [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `chore:` …) — по нему считается версия (semver).
-2. После мержа в `main` бот ведёт PR «Release vX.Y.Z» с bump'ом версии и `CHANGELOG.md` (release notes собираются из коммитов автоматически).
-3. Merge release-PR'а создаёт тег `vX.Y.Z` и GitHub Release; workflow `Release` собирает macOS dmg/zip и прикладывает их к релизу.
+The release process is automated with [release-please](https://github.com/googleapis/release-please):
 
-Прямой push в `main` запрещён (branch rules + локальный pre-push hook). CI на каждом PR: типы, линт, формат, тесты. Подробности — [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md).
+1. Changes go through a PR titled per [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `chore:` …) — the version (semver) is derived from it.
+2. After merging into `main`, the bot maintains a "Release vX.Y.Z" PR with a version bump and `CHANGELOG.md` (release notes are collected from commits automatically).
+3. Merging the release PR creates the `vX.Y.Z` tag and a GitHub Release; the `Release` workflow builds macOS dmg/zip and attaches them to the release.
 
-Список релизов: https://github.com/zaslavskij/yt-desktop/releases
+Direct pushes to `main` are forbidden (branch rules + a local pre-push hook). CI runs on every PR: types, lint, format, tests. Details — [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) (in Russian).
 
-## Приватность и cookies
+To rebuild artifacts manually (e.g. if the automatic run failed), the `Release` workflow can also be triggered by hand (`workflow_dispatch`) with a `tag` input — it builds the `.app` from that tag's sources and attaches dmg/zip to the existing release.
 
-Приложение не собирает, не хранит и не передаёт разработчику никаких персональных данных: нет телеметрии, аналитики, аккаунтов и внешних сервисов. Подробности — в [политике конфиденциальности](PRIVACY.md).
+Release list: https://github.com/zaslavskij/yt-desktop/releases
 
-Опциональная настройка «Cookies YouTube» (дропдаун в шапке приложения) читает cookies выбранного браузера, чтобы yt-dlp мог аутентифицировать запросы к YouTube (обход «Sign in to confirm you're not a bot» и HTTP 429):
+## Privacy and cookies
 
-- Cookies читаются из вашего браузера и используются **только** для запросов к YouTube через yt-dlp; приложение не сохраняет их и не передаёт третьим лицам. В настройках (`settings.json`) хранится только имя выбранного браузера.
-- Настройка выключена по умолчанию и включается только вами; описание назначения cookies и Keychain-промпт — в тултипе иконки ⓘ рядом с настройкой.
-- Для Chromium-браузеров macOS показывает системный запрос Keychain (расшифровка cookies) — выбирайте «Разрешить всегда». Safari может потребовать Full Disk Access.
+The app collects, stores and sends no personal data to the developer: no telemetry, analytics, accounts or external services. Details — in the [privacy policy](PRIVACY.md).
 
-## Отказ от ответственности
+The optional "YouTube cookies" setting (a dropdown in the app header) reads cookies of the browser you choose so that yt-dlp can authenticate YouTube requests (bypassing "Sign in to confirm you're not a bot" and HTTP 429):
 
-YT Desktop — инструмент общего назначения для скачивания видео и аудио. Используйте программу только законным способом: загружайте собственный контент, материалы в общественном достоянии, под свободными лицензиями (Creative Commons и т. п.) или с явного разрешения правообладателя.
+- Cookies are read from your browser and used **only** for YouTube requests through yt-dlp; the app never stores them and never shares them with third parties. Only the name of the chosen browser is kept in the settings (`settings.json`).
+- The setting is disabled by default and enabled only by you; the purpose of cookies and the Keychain prompt are described in the ⓘ icon tooltip next to the setting.
+- For Chromium browsers macOS shows a system Keychain request (cookie decryption) — choose "Always Allow". Safari may require Full Disk Access.
 
-- Программа предоставляется «как есть» (AS IS) — без гарантий работоспособности, безошибочного функционирования, соответствия вашим целям и ожиданиям, а также без гарантий, что программа будет обновляться или поддерживаться.
-- Автор (Paul Zaslavskij) и контрибьюторы не несут ответственности за использование программы, за контент, скачанный с её помощью, и за последствия нарушения прав третьих лиц.
-- Автор и контрибьюторы не несут ответственности за любой ущерб, причинённый использованием или невозможностью использования программы: повреждение или потерю данных и файлов, сбои системы, упущенную выгоду и иные прямые или косвенные последствия.
-- Пользователь самостоятельно несёт ответственность за соблюдение авторских и смежных прав, условий использования сайтов и сервисов (в том числе YouTube), а также применимого законодательства своей страны.
-- Включая опцию «Cookies YouTube», пользователь подтверждает, что осознаёт чтение cookies его браузера для аутентификации запросов к YouTube (см. раздел «Приватность и cookies»).
-- Проект не аффилирован с YouTube, Google или иными сервисами, с которых скачивается контент; товарные знаки принадлежат их правообладателям.
-- Отказ действует в пределах, допускаемых применимым правом; установленные законом права потребителей сохраняются.
+## Disclaimer
 
-## Лицензия
+YT Desktop is a general-purpose tool for downloading video and audio. Use it lawfully only: download your own content, public domain material, content under free licenses (Creative Commons etc.) or with explicit permission from the rightsholder.
 
-Код проекта распространяется под [лицензией MIT](LICENSE) (SPDX: `MIT`).
+- The software is provided "as is" (AS IS) — without warranties of merchantability, fitness for a particular purpose, error-free operation, or any guarantee that the software will be updated or maintained.
+- The author (Paul Zaslavskij) and contributors are not liable for the use of the software, for content downloaded with it, or for consequences of infringing third-party rights.
+- The author and contributors are not liable for any damage caused by using or being unable to use the software: corruption or loss of data and files, system failures, lost profits and any other direct or indirect consequences.
+- The user is solely responsible for complying with copyright and related rights, the terms of use of websites and services (including YouTube), and the applicable law of their country.
+- By enabling the "YouTube cookies" option, the user confirms awareness that their browser cookies are read to authenticate YouTube requests (see "Privacy and cookies").
+- The project is not affiliated with YouTube, Google or any other services the content is downloaded from; trademarks belong to their owners.
+- The disclaimer applies to the extent permitted by applicable law; statutory consumer rights are preserved.
 
-Sidecar-бинари не входят в код проекта, запускаются как отдельные процессы и распространяются под своими лицензиями:
+## License
 
-| Бинарь             | Лицензия                           | Источник                     |
-| ------------------ | ---------------------------------- | ---------------------------- |
-| `yt-dlp`           | Unlicense (общественное достояние) | github.com/yt-dlp/yt-dlp     |
-| `ffmpeg`/`ffprobe` | GPL / LGPL (см. сайт сборки)       | evermeet.cx, martin-riedl.de |
-| `deno`             | MIT                                | github.com/denoland/deno     |
+The project code is distributed under the [MIT License](LICENSE) (SPDX: `MIT`).
 
-Подробности и ссылки на исходные тексты сторонних компонентов — в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Sidecar binaries are not part of the project code, run as separate processes and are distributed under their own licenses:
+
+| Binary             | License                         | Source                       |
+| ------------------ | ------------------------------- | ---------------------------- |
+| `yt-dlp`           | Unlicense (public domain)       | github.com/yt-dlp/yt-dlp     |
+| `ffmpeg`/`ffprobe` | GPL / LGPL (see the build site) | evermeet.cx, martin-riedl.de |
+| `deno`             | MIT                             | github.com/denoland/deno     |
+
+Details and links to the source code of third-party components — in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
