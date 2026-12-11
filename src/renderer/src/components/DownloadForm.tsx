@@ -9,6 +9,7 @@ import { VIDEO_QUALITIES, AUDIO_QUALITIES } from "@shared/types";
 import { formatDuration } from "@/lib/format";
 import { reconcileFormWithProbe } from "@/lib/reconcileProbe";
 import { errorMessage } from "@/lib/errors";
+import { ipc } from "@/lib/ipc";
 import { useSettingsStore } from "@/stores/settings";
 import { useMessages } from "@/hooks/useMessages";
 import { useProbe } from "@/hooks/useProbe";
@@ -364,9 +365,28 @@ export default function DownloadForm({
             </p>
           )}
           {probe.status === "failed" && (
-            <p role="alert" className="text-danger text-sm">
-              {m.form.error(probe.error)}
-            </p>
+            <div role="alert" className="text-danger text-sm">
+              <p>{m.form.error(probe.error)}</p>
+              {/* TCC-блокировка данных браузера — быстрый переход к решению */}
+              {probe.code === "cookies_failed" && (
+                <div className="mt-1 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void ipc.app.openPrivacySettings()}
+                    className="text-accent hover:text-accent-hover cursor-pointer text-xs underline-offset-2 hover:underline"
+                  >
+                    {m.cookies.openSettings}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void ipc.app.openHelp()}
+                    className="text-accent hover:text-accent-hover cursor-pointer text-xs underline-offset-2 hover:underline"
+                  >
+                    {m.cookies.helpAction}
+                  </button>
+                </div>
+              )}
+            </div>
           )}
           {noFormats && (
             <p role="status" className="text-warn text-sm">

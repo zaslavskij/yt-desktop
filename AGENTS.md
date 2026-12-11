@@ -36,7 +36,9 @@ src/
 │       ├── jobRunner.ts     — 2 фазы (title → download), отмена, удаление файлов
 │       ├── events.ts        — шина событий задач (updated/deleted, без Electron)
 │       ├── ytDlp.ts         — адаптер spawn yt-dlp (runYtDlp)
-│       ├── formats.ts       — buildYtdlpArgs, summarizeFormats, jsRuntimeArgs
+│       ├── ytdlpErrors.ts   — классификатор ошибок YouTube/cookies + FDA-детект (isFdaBlocked)
+│       ├── browserAccess.ts — preflight-проверка доступа к cookies-данным браузера (TCC)
+│       ├── formats.ts       — buildYtdlpArgs, cookiesArgs, summarizeFormats, jsRuntimeArgs
 │       └── progress.ts      — parseProgressLine (% / speed)
 ├── preload/index.ts         — contextBridge → window.api (invoke + on, типы из IpcChannels)
 └── renderer/src/            — React 19 + Tailwind 4
@@ -65,9 +67,13 @@ src/
 | `jobs:delete`                   | renderer → main | Удалить задачу + файлы                     |
 | `jobs:probe`                    | renderer → main | Метаданные URL без скачивания              |
 | `files:pickDir`                 | renderer → main | Диалог выбора папки                        |
+| `files:pickFile`                | renderer → main | Диалог выбора файла cookies.txt            |
+| `cookies:check`                 | renderer → main | Preflight-доступ к cookies браузера (TCC)  |
 | `files:reveal`                  | renderer → main | Показать файл в Finder                     |
 | `settings:get` / `settings:set` | renderer → main | Настройки (downloadsDir, quality, cookies) |
 | `app:version`                   | renderer → main | Номер версии приложения                    |
+| `app:openPrivacySettings`       | renderer → main | Открыть настройки Full Disk Access         |
+| `app:openHelp`                  | renderer → main | Открыть инструкцию по cookies (README)     |
 | `jobs:updated`                  | main → renderer | Обновление задачи (включая прогресс)       |
 | `jobs:deleted`                  | main → renderer | Задача удалена (id)                        |
 
@@ -153,33 +159,85 @@ export function jsRuntimeArgs(
 }
 ```
 
-#### Cookies YouTube: `--cookies-from-browser` и бот-челлендж
+#### Cookies YouTube: `--cookies-from-browser`, cookies.txt и бот-челлендж
 
 YouTube всё чаще требует аутентификацию: «Sign in to confirm you're not a bot»
-и HTTP 429 (rate limit). Лечится cookies залогиненного аккаунта — настройка
-`cookiesFromBrowser` (`AppSettings`, дропдаун `CookiesSelect` в шапке; «Не
-использовать» — `null`). Значение уходит во **все** три запуска yt-dlp (проба,
-фаза заголовка, фаза загрузки) как `--cookies-from-browser <browser>` через
-`cookiesArgs()` (`formats.ts` — единое место конструирования, как
-`jsRuntimeArgs`).
+и HTTP 429 (rate limit). Лечится cookies залогиненного аккаунта — два источника
+в `AppSettings`, блок `CookiesSelect` в шапке: `cookiesFromBrowser` (дропдаун
+браузера) и `cookiesFile` (файл cookies.txt в формате Netscape). Источники
+**взаимоисключаются** (store сбрасывает второй при выборе), у файла приоритет.
+`cookiesArgs(browser, file)` (`formats.ts` — единое место конструирования, как
+`jsRuntimeArgs`) даёт `--cookies <file>` либо `--cookies-from-browser <browser>`.
+Значение уходит во **все** три запуска yt-dlp (проба, фаза заголовка, фаза
+загрузки).
 
 Ошибки yt-dlp классифицируются `classifyYtdlpError` (`downloader/ytdlpErrors.ts`)
-по выводу stderr в коды `auth_required` / `rate_limited` / `cookies_failed`
-(приоритет: сбой чтения cookies → бот-челлендж → 429) с подсказками в
+по выводу stderr в коды `auth_required` / `rate_limited` / `cookies_failed` /
+`challenge_failed` (приоритет: сбой чтения cookies → бот-челлендж → сбой
+EJS-решателя → 429) с подсказками в
 `domain.*` каталога i18n; классифицируются обе фазы `jobRunner` и `probeUrl`.
+При TCC-маркерах в выводе («could not find … cookies database», «Operation not
+permitted») к `cookies_failed` добавляется подсказка про Full Disk Access
+(`cookies.fdaHint`; детект — `isFdaBlocked`).
 
-**Прозрачность:** описание cookies (назначение + Keychain-промпт) — в тултипе иконки ⓘ
-у `CookiesSelect` (hover/фокус; `cookies.hint` / `cookies.keychainHint` в каталоге i18n) —
-назначение cookies раскрывается до включения, под контролом ничего не дублируется.
-Пользовательские тексты — раздел «Приватность
+**Preflight:** выбор браузера запускает `cookies:check` (IPC) —
+`cookiesAccessStatus` (`downloader/browserAccess.ts`) отличает TCC-блокировку
+(`no_access`) от отсутствия браузера (`not_found`) и сразу показывает Toast с
+решением, не дожидаясь сбоя yt-dlp.
+
+**Прозрачность:** описание cookies (назначение + Keychain-промпт + файл) — в тултипе иконки ⓘ
+у `CookiesSelect` (hover/фокус; `cookies.hint` / `cookies.keychainHint` / `cookies.fileHint`
+в каталоге i18n) — назначение cookies раскрывается до включения, под контролом
+ничего не дублируется; там же — ссылка «Проблемы с cookies?» на README-инструкцию
+(`app:openHelp`). Пользовательские тексты — раздел «Приватность
 и cookies» в README и `PRIVACY.md` (ru/en); новые тексты про cookies держим там
 и в i18n.
 
-**Грабли macOS:** чтение cookies Chromium-браузеров требует расшифровки через
-Keychain — при первом запуске yt-dlp покажет нативный промпт «хочет получить
-доступ к конфиденциальной информации» (выбирайте «Разрешить всегда»). Safari
-может требовать Full Disk Access. Firefox — самый беспроблемный (cookies.sqlite
-без шифрования). Если промпты мешают — можно добавить фолбэк с файлом cookies.txt.
+**Грабли macOS (TCC и cookies):** macOS блокирует чтение данных браузера без
+**Full Disk Access** — и Safari, и Chrome (проверено: `ls` на каталоге браузера
+даёт «Operation not permitted», yt-dlp маскирует это как «could not find …
+cookies database»). FDA выдаётся вручную: System Settings → Privacy & Security →
+Full Disk Access → yt-desktop (в dev-режиме — терминал/VS Code). Чтение cookies
+Chromium-браузеров дополнительно требует расшифровки через Keychain — при
+первом запуске yt-dlp покажет нативный промпт («Разрешить всегда»). Firefox —
+самый беспроблемный (cookies.sqlite без шифрования). Браузеры вне списка yt-dlp
+(например, Яндекс.Браузер) — только через `cookies.txt` (настройка `cookiesFile`,
+диалог через `files:pickFile`).
+
+**Грабли TCC и ad-hoc подписи (cdhash):** разрешение Full Disk Access привязано
+к код-подписи бинаря (cdhash). Приложение подписывается **ad-hoc**
+(`scripts/after-sign.mjs` переподписывает `.app` после штатной подписи
+electron-builder), поэтому после **каждой пересборки** cdhash меняется и прежний
+FDA-доступ перестаёт действовать — при этом тумблер в настройках macOS выглядит
+включённым, а доступ молча запрещён (воспроизведено: grant от 12-10 не работал
+на сборку от 12-11). Лечится удалением записи и повторным добавлением `.app` в
+Full Disk Access + перезапуском. В dev-режиме приложение работает как
+`com.github.Electron` — FDA нужно выдать `node_modules/electron/dist/Electron.app`
+или терминалу, из которого запускается `npm run dev`. UI-помощники: preflight
+`cookies:check` при выборе/загрузке браузера (`CookiesSelect`, useEffect —
+проверяет и сохранённое значение) и кнопка «Открыть настройки Full Disk Access…»
+при ошибке `cookies_failed` (`app:openPrivacySettings` → deep link в System
+Settings). Хук `after-sign.mjs` печатает предупреждение о перевыдаче FDA при
+каждой сборке (cdhash меняется → запись в TCC нужно пересоздавать: «−» затем «+»).
+
+#### YouTube n-челлендж (EJS): бинари нужно держать свежими
+
+YouTube решает антибот-челленджи скриптами `yt-dlp-ejs` (EJS) во внешнем
+JS-рантайме (deno). Симптомы устаревшей связки yt-dlp ↔ yt-dlp-ejs ↔ deno:
+`WARNING: n challenge solving failed` → `ERROR: The page needs to be reloaded`
+(классифицируется `challenge_failed` — подсказка «обновите бинари»). Проверено на
+живом кейсе: yt-dlp 2026.08.19 (solver v0.8.0) падал в deno 2.9.7 с
+`TypeError: a.addOnDisposeCallback is not a function`; yt-dlp 2026.12.06
+(solver v0.9.0) лечит. Механизмы поддержки:
+
+- `node scripts/fetch-bins.mjs --only yt-dlp` (и `--only deno`) — обновление
+  sidecar-бинарей;
+- `remoteComponentsArgs()` (`formats.ts`) добавляет `--remote-components ejs:github`
+  во все три запуска yt-dlp — solver-скрипты подтягиваются автоматически
+  (wiki EJS рекомендует именно это);
+- в `release.yml` ключ кэша бинарей ротируется по неделям (`date +%Y-%W`): без
+  ротации кэш не протухает и релизы упаковывают устаревший yt-dlp (так и
+  произошло — декабрьский функционал с августовским бинарём).
 
 #### evermeet.cx агрессивно rate-limit'ит
 
@@ -421,8 +479,8 @@ release notes собирает **release-please** автоматически.
 ### Тесты
 
 ```bash
-npm test            # vitest run — 190 тестов
+npm test            # vitest run — 217 тестов
 npm run test:watch  # watch mode
 ```
 
-Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies, `formats.test.ts` — `cookiesArgs`/`--cookies-from-browser`, `worker.test.ts` — cookies во всех фазах yt-dlp и классификация, `cookiesSelect.test.tsx` — выбор браузера, тултип описания), UX и доступность (`jobActions.test.tsx` — двухшаговое удаление и retry, `jobProgressBar.test.tsx` — ARIA progressbar и live-статус очереди, `toast.test.tsx` — кнопка закрытия, авто-скрытие и пауза при наведении, `downloadsDirSelect.test.tsx` — выбор папки загрузок, `jobRow.test.tsx` — копирование текста ошибки в буфер).
+Покрытие: парсер прогресса (`progress.test.ts`), логика форматов + `--js-runtimes` (`formats.test.ts`), файловые операции и `sanitizeFileName` (`files.test.ts`), воркер — очередь, фазы, отмена, удаление, события (`worker.test.ts`) на фейковом yt-dlp (`tests/fixtures/fake-yt-dlp.mjs`, режимы задаются `FAKE_YTDLP_MODE`), настройки с моком electron (`settings.test.ts`), `tailLines` (`ytDlp.test.ts`), ошибки IPC (`errors.test.ts`), согласование формы с форматами (`reconcileProbe.test.ts`), переключатель темы (`theme.test.ts` — порядок позиций слайдера; `themeToggle.test.tsx` — компонентный smoke: сегменты, `aria-checked`, персист через `settings:set`), компонентный smoke-тест формы загрузки (`downloadForm.test.tsx`, jsdom + Testing Library; ловит краш/белый экран при пробе метаданных, кнопка настроек Full Disk Access и ссылка на инструкцию при cookies_failed), оповещения о завершении/ошибке загрузки (`notifications.test.ts` — `notificationFor` + подписка на jobEvents с моком electron), персист истории задач (`jobStorage.test.ts` — файловое хранилище, `jobStore.test.ts` — дебаунс записи и восстановление), авто-продолжение после перезапуска (`worker.test.ts`, describe «персист истории задач»), интернационализация (`i18n.test.ts` — детект языка, паритет каталогов ru/en, полнота подписей; en-кейс формы — в `downloadForm.test.tsx`), футер с версией (`appFooter.test.tsx`), ошибки YouTube и cookies (`ytdlpErrors.test.ts` — классификатор bot-check/429/сбоя cookies/FDA-подсказка при TCC-блокировке/challenge_failed (EJS), `browserAccess.test.ts` — preflight-доступ: ok/no_access/not_found, `formats.test.ts` — `cookiesArgs` (браузер и cookies.txt, приоритет файла) и `remoteComponentsArgs`, `worker.test.ts` — cookies и `--remote-components` во всех фазах yt-dlp, классификация challenge_failed, `cookiesSelect.test.tsx` — выбор браузера, файл cookies.txt, preflight-тосты (в т.ч. проверка сохранённого браузера при старте), тултип описания, ссылка на инструкцию в тултипе), UX и доступность (`jobActions.test.tsx` — двухшаговое удаление и retry, `jobProgressBar.test.tsx` — ARIA progressbar и live-статус очереди, `toast.test.tsx` — кнопка закрытия, авто-скрытие и пауза при наведении, `downloadsDirSelect.test.tsx` — выбор папки загрузок, `jobRow.test.tsx` — копирование текста ошибки в буфер).

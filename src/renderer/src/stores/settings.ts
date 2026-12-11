@@ -24,6 +24,7 @@ type SettingsState = AppSettings & {
   setTheme: (t: Theme) => Promise<void>;
   setLanguage: (l: Language) => Promise<void>;
   setCookiesFromBrowser: (b: CookiesBrowser | null) => Promise<void>;
+  setCookiesFile: (f: string | null) => Promise<void>;
 };
 
 /** Таймер снятия transition-окна темы (защита от быстрых кликов). */
@@ -41,6 +42,7 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
     typeof navigator !== "undefined" ? navigator.language : undefined,
   ),
   cookiesFromBrowser: null,
+  cookiesFile: null,
   loaded: false,
 
   load: async () => {
@@ -90,7 +92,21 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   },
 
   setCookiesFromBrowser: async (b) => {
-    const s = await ipc.settings.set({ cookiesFromBrowser: b });
+    // Взаимоисключение с файлом cookies.txt: браузер и файл — альтернативы
+    // (файл приоритетнее, поэтому выбор браузера сбрасывает файл)
+    const s = await ipc.settings.set(
+      b
+        ? { cookiesFromBrowser: b, cookiesFile: null }
+        : { cookiesFromBrowser: null },
+    );
+    set(s);
+  },
+
+  setCookiesFile: async (f) => {
+    // Взаимоисключение с браузером: файл приоритетнее, браузер сбрасывается
+    const s = await ipc.settings.set(
+      f ? { cookiesFile: f, cookiesFromBrowser: null } : { cookiesFile: null },
+    );
     set(s);
   },
 }));

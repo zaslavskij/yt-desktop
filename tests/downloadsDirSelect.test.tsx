@@ -41,6 +41,7 @@ const SETTINGS: AppSettings = {
   theme: "system",
   language: "ru",
   cookiesFromBrowser: null,
+  cookiesFile: null,
 };
 
 beforeEach(() => {

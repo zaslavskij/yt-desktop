@@ -48,11 +48,27 @@ export function jsRuntimeArgs(
 }
 
 /**
- * Аргументы --cookies-from-browser для yt-dlp (единое место конструирования).
- * Cookies нужны YouTube, чтобы не ловить «Sign in to confirm you're not a bot»
- * и HTTP 429. null — не использовать (браузер не выбран в настройках).
+ * Аргументы --remote-components для yt-dlp (единое место конструирования).
+ * Разрешаем автообновление EJS solver-скриптов (n-челлендж YouTube) с GitHub:
+ * вшитые в бинарь скрипты устаревают вместе с ним, а YouTube меняет челленджи
+ * чаще — свежие скрипты подтягиваются автоматически (см. wiki EJS).
  */
-export function cookiesArgs(browser: string | null | undefined): string[] {
+export function remoteComponentsArgs(): string[] {
+  return ["--remote-components", "ejs:github"];
+}
+
+/**
+ * Аргументы cookies для yt-dlp (единое место конструирования).
+ * Cookies нужны YouTube, чтобы не ловить «Sign in to confirm you're not a bot»
+ * и HTTP 429. Источники: файл cookies.txt (--cookies, формат Netscape) имеет
+ * приоритет над браузером (--cookies-from-browser); null/undefined — не
+ * использовать (источник не выбран в настройках).
+ */
+export function cookiesArgs(
+  browser: string | null | undefined,
+  cookiesFile?: string | null,
+): string[] {
+  if (cookiesFile) return ["--cookies", cookiesFile];
   return browser ? ["--cookies-from-browser", browser] : [];
 }
 
@@ -317,12 +333,13 @@ export function buildYtdlpArgs(
   ffmpegLocation?: string | null,
   jsRuntime?: { name: string; bin: string } | null,
   cookiesBrowser?: string | null,
+  cookiesFile?: string | null,
 ): string[] {
   const ffmpegArgs = ffmpegLocation
     ? ["--ffmpeg-location", ffmpegLocation]
     : [];
   const jsArgs = jsRuntimeArgs(jsRuntime);
-  const cookieArgs = cookiesArgs(cookiesBrowser);
+  const cookieArgs = cookiesArgs(cookiesBrowser, cookiesFile);
   const cap = req.videoHeight ?? LEGACY_TIER_CAP[req.videoQuality];
   const mediaArgs = req.audioOnly
     ? [
@@ -339,6 +356,7 @@ export function buildYtdlpArgs(
   return [
     ...ffmpegArgs,
     ...jsArgs,
+    ...remoteComponentsArgs(),
     ...cookieArgs,
     ...mediaArgs,
     "--output",

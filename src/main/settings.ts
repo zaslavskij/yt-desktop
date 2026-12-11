@@ -22,6 +22,8 @@ function defaults(): AppSettings {
     language: detectLanguage(app.getLocale()),
     // Cookies из браузера выключены, пока пользователь не выберет браузер
     cookiesFromBrowser: null,
+    // Файл cookies.txt не используется, пока пользователь не выберет файл
+    cookiesFile: null,
   };
 }
 

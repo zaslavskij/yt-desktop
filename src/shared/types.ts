@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   "auth_required",
   "rate_limited",
   "cookies_failed",
+  "challenge_failed",
   "unknown",
 ] as const;
 
@@ -71,6 +72,13 @@ export const COOKIES_BROWSERS = [
   "chromium",
 ] as const;
 export type CookiesBrowser = (typeof COOKIES_BROWSERS)[number];
+
+/**
+ * Результат preflight-проверки доступа к cookies-данным браузера:
+ * ok — данные читаются; no_access — macOS блокирует (нужен Full Disk Access);
+ * not_found — браузер не установлен (или нет профиля).
+ */
+export type CookiesAccessStatus = "ok" | "no_access" | "not_found";
 
 /** Все принимаемые значения качества видео, включая легаси из старых версий. */
 const VIDEO_QUALITY_ALIASES: Record<string, VideoQuality> = {
@@ -170,6 +178,12 @@ export type AppSettings = {
    * Cookies нужны YouTube, чтобы не ловить «Sign in to confirm you're not a bot» и 429.
    */
   cookiesFromBrowser: CookiesBrowser | null;
+  /**
+   * Файл cookies.txt в формате Netscape (--cookies); null — не использовать.
+   * Взаимоисключается с cookiesFromBrowser (файл имеет приоритет): лечит браузеры,
+   * которые yt-dlp не умеет читать (например, Яндекс.Браузер), и TCC-блокировки.
+   */
+  cookiesFile: string | null;
 };
 
 /* ------------------------------------------------------------------ */
@@ -192,6 +206,11 @@ export const probeSchema = z.object({
   url: z.string().url("invalid_url"),
 });
 
+/** Preflight-проверка доступа к cookies-данным браузера (cookies:check). */
+export const cookiesCheckSchema = z.object({
+  browser: z.enum(COOKIES_BROWSERS),
+});
+
 /** Частичный патч настроек (settings:set и загрузка из settings.json). */
 export const settingsPatchSchema = z.object({
   downloadsDir: z.string().min(1, "empty_path").optional(),
@@ -201,6 +220,7 @@ export const settingsPatchSchema = z.object({
   theme: z.enum(THEMES).optional(),
   language: z.enum(LANGUAGES).optional(),
   cookiesFromBrowser: z.enum(COOKIES_BROWSERS).nullable().optional(),
+  cookiesFile: z.string().min(1, "empty_path").nullable().optional(),
 });
 
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
@@ -259,7 +279,14 @@ export type IpcChannels = {
 
   /* files */
   "files:pickDir": { input: void; output: string | null };
+  "files:pickFile": { input: void; output: string | null };
   "files:reveal": { input: { filePath: string }; output: void };
+
+  /* cookies */
+  "cookies:check": {
+    input: { browser: CookiesBrowser };
+    output: CookiesAccessStatus;
+  };
 
   /* settings */
   "settings:get": { input: void; output: AppSettings };
@@ -267,6 +294,8 @@ export type IpcChannels = {
 
   /* app */
   "app:version": { input: void; output: string };
+  "app:openPrivacySettings": { input: void; output: void };
+  "app:openHelp": { input: void; output: void };
 };
 
 /** Типы событий main → renderer (ipcRenderer.on). */

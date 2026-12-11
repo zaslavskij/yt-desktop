@@ -64,12 +64,19 @@ jobs:
           cache: npm
 
       # evermeet.cx агрессивно rate-limit'ит (429) — бинари кэшируем.
+      # Неделя в ключе: кэш обязан протухать, иначе релизы упаковывают
+      # устаревший yt-dlp (n-челлендж YouTube перестаёт решаться — см.
+      # «YouTube n-челлендж (EJS)» в AGENTS.md). Ротация раз в неделю
+      # совпадает с частотой релизов yt-dlp.
+      - name: Неделя для ротации кэша бинарей
+        id: bins-week
+        run: echo "week=$(date +%Y-%W)" >> "$GITHUB_OUTPUT"
       - name: Кэш sidecar-бинарей
         id: cache-bins
         uses: actions/cache@v6
         with:
           path: resources/bin
-          key: bins-${{ runner.os }}-${{ hashFiles('scripts/fetch-bins.mjs') }}
+          key: bins-${{ runner.os }}-${{ hashFiles('scripts/fetch-bins.mjs') }}-${{ steps.bins-week.outputs.week }}
 
       - name: Установка зависимостей
         run: npm ci
