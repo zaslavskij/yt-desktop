@@ -34,6 +34,26 @@ export const ru = {
     hint: "Cookies читаются из вашего браузера только для запросов к YouTube (yt-dlp) — приложение их не сохраняет и не передаёт третьим лицам.",
     keychainHint:
       "macOS может запросить доступ к Keychain — выберите «Разрешить всегда».",
+    /** Подсказка при TCC-блокировке данных браузера (cookies_failed + «could not find» и т. п.). */
+    fdaHint:
+      "Если браузер установлен — это блокировка macOS (Full Disk Access). Важно: тумблер может быть включён, но запись привязана к старой сборке — выделите приложение в «Системные настройки → Конфиденциальность и безопасность → Полный доступ к диску» (yt-desktop; в dev-режиме — Electron или терминал запуска), нажмите «−», затем «+» и добавьте его заново, перезапустите приложение. Альтернатива без Full Disk Access — файл cookies.txt.",
+    /** Preflight-проверка доступа к данным браузера (cookies:check). */
+    checkNoAccess: (browser: string) =>
+      `Нет доступа к данным ${browser}: macOS блокирует чтение cookies. Тумблер Full Disk Access может быть включён, но запись привязана к старой сборке: выделите приложение в «Системные настройки → Конфиденциальность и безопасность → Полный доступ к диску», нажмите «−», затем «+» и добавьте .app заново, перезапустите приложение. Альтернатива — файл cookies.txt.`,
+    /** Кнопка быстрого перехода к настройкам Full Disk Access (ошибка cookies_failed). */
+    openSettings: "Открыть настройки Full Disk Access…",
+    /** Ссылка на полную инструкцию «Если cookies не работают» (README). */
+    helpLink: "Проблемы с cookies? Открыть инструкцию",
+    helpAction: "Полная инструкция",
+    checkNotFound: (browser: string) =>
+      `Браузер ${browser} не найден — проверьте, что он установлен и в нём есть профиль.`,
+    /** Фолбэк cookies.txt (--cookies) для неподдерживаемых браузеров и TCC-блокировок. */
+    fileCaption: "Файл cookies",
+    fileLabel: "Файл cookies.txt (формат Netscape)",
+    filePick: "Выбрать файл…",
+    fileClear: "Убрать файл",
+    fileHint:
+      "Альтернатива чтению из браузера — например, для Яндекс.Браузера (yt-dlp его не читает) или если macOS блокирует доступ: экспортируйте cookies.txt расширением браузера.",
     chrome: "Chrome",
     safari: "Safari",
     firefox: "Firefox",
@@ -49,8 +69,19 @@ export const ru = {
     | "off"
     | "hint"
     | "keychainHint"
+    | "fdaHint"
+    | "checkNoAccess"
+    | "checkNotFound"
+    | "openSettings"
+    | "helpLink"
+    | "helpAction"
+    | "fileCaption"
+    | "fileLabel"
+    | "filePick"
+    | "fileClear"
+    | "fileHint"
     | CookiesBrowser,
-    string
+    string | ((browser: string) => string)
   >,
   theme: {
     light: "Светлая",
@@ -70,6 +101,7 @@ export const ru = {
       auth_required: "Требуется вход в YouTube",
       rate_limited: "YouTube ограничил запросы",
       cookies_failed: "Не удалось прочитать cookies",
+      challenge_failed: "Не удалось решить JS-челлендж YouTube",
       unknown: "Неизвестная ошибка",
     } satisfies Record<ErrorCode, string>,
     videoQuality: {
@@ -174,6 +206,8 @@ export const ru = {
       `YouTube требует подтвердить, что вы не бот. Включите чтение cookies из браузера в настройках (шапка приложения) и повторите${tail ? ` — ${tail}` : ""}`,
     rateLimited: (tail: string) =>
       `YouTube временно ограничил запросы (HTTP 429). Подождите немного или включите чтение cookies из браузера в настройках${tail ? ` — ${tail}` : ""}`,
+    challengeFailed: (tail: string) =>
+      `Не удалось решить JS-челлендж YouTube (EJS). Обычно помогает обновление yt-dlp: в dev-режиме — «npm run fetch-bins», в готовой сборке — свежая версия приложения${tail ? ` — ${tail}` : ""}`,
     cookiesFailed: (browser: string, tail: string) =>
       `Не удалось прочитать cookies${browser ? ` из браузера ${browser}` : ""}. Убедитесь, что браузер установлен и вы вошли в YouTube${tail ? ` — ${tail}` : ""}`,
   },

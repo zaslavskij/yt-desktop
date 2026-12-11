@@ -15,10 +15,13 @@ import {
 import DownloadForm from "@/components/DownloadForm";
 import type { AppSettings, ProbeResult } from "@shared/types";
 
-const { probeMock, settingsGetMock } = vi.hoisted(() => ({
-  probeMock: vi.fn(),
-  settingsGetMock: vi.fn(),
-}));
+const { probeMock, settingsGetMock, openPrivacyMock, openHelpMock } =
+  vi.hoisted(() => ({
+    probeMock: vi.fn(),
+    settingsGetMock: vi.fn(),
+    openPrivacyMock: vi.fn(),
+    openHelpMock: vi.fn(),
+  }));
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
@@ -26,6 +29,10 @@ vi.mock("@/lib/ipc", () => ({
     settings: {
       get: () => settingsGetMock(),
       set: vi.fn(),
+    },
+    app: {
+      openPrivacySettings: () => openPrivacyMock(),
+      openHelp: () => openHelpMock(),
     },
   },
 }));
@@ -38,6 +45,7 @@ const SETTINGS: AppSettings = {
   theme: "system",
   language: "ru",
   cookiesFromBrowser: null,
+  cookiesFile: null,
 };
 
 /** Стандартная проба: видео + аудио, три уровня качества. */
@@ -110,6 +118,27 @@ describe("DownloadForm", () => {
       screen.getByRole("button", { name: "Получить метаданные" }),
     );
     expect(await screen.findByText("Ошибка: Недоступно")).toBeTruthy();
+  });
+
+  it("ошибка cookies_failed: кнопка быстрого перехода к настройкам Full Disk Access", async () => {
+    probeMock.mockRejectedValue(
+      new Error("cookies_failed: Не удалось прочитать cookies"),
+    );
+    render(<DownloadForm onSubmit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
+      target: { value: "https://youtube.com/watch?v=test" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Получить метаданные" }),
+    );
+    const btn = await screen.findByRole("button", {
+      name: "Открыть настройки Full Disk Access…",
+    });
+    fireEvent.click(btn);
+    expect(openPrivacyMock).toHaveBeenCalled();
+    // рядом — ссылка на полную инструкцию по cookies
+    fireEvent.click(screen.getByRole("button", { name: "Полная инструкция" }));
+    expect(openHelpMock).toHaveBeenCalled();
   });
 
   it("превью: лучшая картинка показывается рядом с табами, не шире 40%", async () => {

@@ -12,12 +12,15 @@ import {
   probeUrl,
 } from "./downloader/worker";
 import { jobEvents } from "./downloader/events";
+import { cookiesAccessStatus } from "./downloader/browserAccess";
 import { getSettings, updateSettings } from "./settings";
 import { messages } from "../shared/i18n";
+import type { Language } from "../shared/types";
 import {
   IpcError,
   createJobSchema,
   probeSchema,
+  cookiesCheckSchema,
   settingsPatchSchema,
 } from "../shared/types";
 import type { IpcChannels, IpcEvents } from "../shared/types";
@@ -64,6 +67,12 @@ function broadcast<E extends keyof IpcEvents>(
   }
 }
 
+/** Инструкция по cookies (README на GitHub) — якорь troubleshooting по языку. */
+const COOKIES_HELP_URL: Record<Language, string> = {
+  ru: "https://github.com/zaslavskij/yt-desktop/blob/main/README.ru.md#если-cookies-не-работают",
+  en: "https://github.com/zaslavskij/yt-desktop/blob/main/README.md#if-cookies-dont-work",
+};
+
 let eventsWired = false;
 
 export function registerIpc(): void {
@@ -108,9 +117,25 @@ export function registerIpc(): void {
     return result.canceled ? null : result.filePaths[0];
   });
 
+  safeHandle("files:pickFile", async () => {
+    const result = await dialog.showOpenDialog({
+      properties: ["openFile"],
+      // cookies.txt (Netscape) — экспорт расширением браузера
+      filters: [{ name: "Cookies (Netscape)", extensions: ["txt"] }],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+
   safeHandle("files:reveal", (_event, data) => {
     const { filePath } = z.object({ filePath: z.string() }).parse(data);
     shell.showItemInFolder(filePath);
+  });
+
+  /* ---------- cookies ---------- */
+
+  safeHandle("cookies:check", (_event, data) => {
+    const { browser } = cookiesCheckSchema.parse(data);
+    return cookiesAccessStatus(browser);
   });
 
   /* ---------- settings ---------- */
@@ -124,4 +149,17 @@ export function registerIpc(): void {
   /* ---------- app ---------- */
 
   safeHandle("app:version", () => app.getVersion());
+
+  // Системные настройки → Privacy & Security → Full Disk Access:
+  // быстрый переход из ошибки cookies_failed (TCC-блокировка данных браузера)
+  safeHandle("app:openPrivacySettings", () => {
+    void shell.openExternal(
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+    );
+  });
+
+  // Инструкция «Если cookies не работают» — README на GitHub, по языку настроек
+  safeHandle("app:openHelp", () => {
+    void shell.openExternal(COOKIES_HELP_URL[getSettings().language]);
+  });
 }

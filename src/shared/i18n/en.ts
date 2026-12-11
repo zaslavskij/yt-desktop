@@ -25,6 +25,21 @@ export const en: Messages = {
     off: "Off",
     hint: "Cookies are read from your browser only for YouTube requests (yt-dlp) — the app never stores or shares them.",
     keychainHint: "macOS may ask for Keychain access — choose “Always Allow”.",
+    fdaHint:
+      'If the browser is installed — this is a macOS block (Full Disk Access). Note: the toggle may be enabled, but the entry is tied to a previous build — select the app in System Settings → Privacy & Security → Full Disk Access (yt-desktop; Electron or your launch terminal in dev mode), press "−", then "+" to re-add it, and restart the app. Alternatively use a cookies.txt file (works without Full Disk Access).',
+    checkNoAccess: (browser: string) =>
+      `No access to ${browser} data: macOS blocks cookie reading. The Full Disk Access toggle may be enabled, but the entry is tied to a previous build: select the app in System Settings → Privacy & Security → Full Disk Access, press "−", then "+" to re-add the .app, and restart the app. Alternatively use a cookies.txt file.`,
+    openSettings: "Open Full Disk Access settings…",
+    helpLink: "Having trouble with cookies? Open the guide",
+    helpAction: "Full guide",
+    checkNotFound: (browser: string) =>
+      `${browser} not found — make sure it is installed and has a profile.`,
+    fileCaption: "Cookies file",
+    fileLabel: "Cookies.txt file (Netscape format)",
+    filePick: "Choose file…",
+    fileClear: "Remove file",
+    fileHint:
+      "An alternative to reading from the browser — e.g. for Yandex Browser (yt-dlp cannot read it) or when macOS blocks access: export cookies.txt with a browser extension.",
     chrome: "Chrome",
     safari: "Safari",
     firefox: "Firefox",
@@ -50,6 +65,7 @@ export const en: Messages = {
       auth_required: "YouTube sign-in required",
       rate_limited: "YouTube rate limit",
       cookies_failed: "Failed to read cookies",
+      challenge_failed: "YouTube JS challenge failed",
       unknown: "Unknown error",
     },
     videoQuality: {
@@ -152,6 +168,8 @@ export const en: Messages = {
       `YouTube asks to confirm you are not a bot. Enable browser cookies in the app settings (header) and try again${tail ? ` — ${tail}` : ""}`,
     rateLimited: (tail: string) =>
       `YouTube temporarily rate-limited requests (HTTP 429). Wait a bit or enable browser cookies in the app settings${tail ? ` — ${tail}` : ""}`,
+    challengeFailed: (tail: string) =>
+      `Failed to solve the YouTube JS challenge (EJS). Usually fixed by updating yt-dlp: run "npm run fetch-bins" in dev mode, or install the latest app release${tail ? ` — ${tail}` : ""}`,
     cookiesFailed: (browser: string, tail: string) =>
       `Failed to read cookies${browser ? ` from ${browser}` : ""}. Make sure the browser is installed and you are signed in to YouTube${tail ? ` — ${tail}` : ""}`,
   },

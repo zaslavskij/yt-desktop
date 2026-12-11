@@ -65,6 +65,8 @@ The app is signed adhoc (without a Developer ID) → macOS will show "unknown de
 Re-signing is done automatically by the `afterSign` hook (`scripts/after-sign.mjs`) **inside** electron-builder —
 before packaging DMG/ZIP, so the artifacts contain a correctly signed `.app`.
 
+⚠ **Re-grant Full Disk Access after every rebuild:** the ad-hoc re-sign changes the cdhash, so the previous permission stops working (the toggle in System Settings looks enabled while macOS silently blocks browser cookie access). System Settings → Privacy & Security → Full Disk Access → select YT Desktop → "−", then "+" to re-add the `.app`. The hook prints this reminder after each build.
+
 **For the user:** drag the `.app` from the DMG into `/Applications`, then:
 
 - **macOS 14 and earlier:** right-click → "Open" → "Open". No terminal needed.
@@ -137,6 +139,14 @@ node scripts/fetch-bins.mjs                  # all
 node scripts/fetch-bins.mjs --only deno       # deno only
 node scripts/fetch-bins.mjs --only ffmpeg     # ffmpeg only
 ```
+
+### Updating binaries (EJS and YouTube's n challenge)
+
+YouTube regularly changes its JS challenges (`n challenge`), and an outdated yt-dlp stops downloading: `WARNING: n challenge solving failed`, then `ERROR: The page needs to be reloaded`. The challenge solver (EJS, the `yt-dlp-ejs` package) is updated along with yt-dlp, so:
+
+- refresh the binaries every few weeks (`node scripts/fetch-bins.mjs --only yt-dlp`, add `--only deno` when needed);
+- the app passes `--remote-components ejs:github` to yt-dlp — fresh solver scripts are fetched automatically;
+- the release CI cache for binaries rotates weekly so the `.app` never bundles a stale yt-dlp.
 
 ### Overriding paths
 
@@ -267,9 +277,22 @@ The app collects, stores and sends no personal data to the developer: no telemet
 
 The optional "YouTube cookies" setting (a dropdown in the app header) reads cookies of the browser you choose so that yt-dlp can authenticate YouTube requests (bypassing "Sign in to confirm you're not a bot" and HTTP 429):
 
-- Cookies are read from your browser and used **only** for YouTube requests through yt-dlp; the app never stores them and never shares them with third parties. Only the name of the chosen browser is kept in the settings (`settings.json`).
+- Cookies are read from your browser (or a `cookies.txt` file you specify) and used **only** for YouTube requests through yt-dlp; the app never stores them and never shares them with third parties. Only the name of the chosen browser or the path to the `cookies.txt` file is kept in the settings (`settings.json`).
 - The setting is disabled by default and enabled only by you; the purpose of cookies and the Keychain prompt are described in the ⓘ icon tooltip next to the setting.
-- For Chromium browsers macOS shows a system Keychain request (cookie decryption) — choose "Always Allow". Safari may require Full Disk Access.
+- For Chromium browsers macOS shows a system Keychain request (cookie decryption) — choose "Always Allow".
+- **Full Disk Access is required** to read Chrome and Safari cookies: macOS does not let apps read browser data without it (System Settings → Privacy & Security → Full Disk Access → yt-desktop). Without it yt-dlp replies "could not find … cookies database" — the app shows a hint with this exact fix, pre-checks access when you pick a browser, and offers a quick shortcut to the settings. **Note:** the permission is tied to the binary's signature — after rebuilding the `.app`, add it to Full Disk Access again (the entry can be removed and re-added via "+") and restart the app.
+- If the browser is not supported by yt-dlp (e.g. Yandex Browser) or access is still blocked — choose a **`cookies.txt` file** (Netscape format, exported with a browser extension) instead of the browser: it is passed to yt-dlp directly and does not depend on TCC access.
+
+### If cookies don't work
+
+| What you see                                                                                   | What to do                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Sign in to confirm you're not a bot" or HTTP 429                                              | Enable **Cookies** (the dropdown in the header) → pick the browser where you are signed in to YouTube, and try again                                                                                                                                                  |
+| "Failed to read cookies" / "could not find … cookies database" / a "No access to … data" toast | Grant **Full Disk Access**: System Settings → Privacy & Security → Full Disk Access → select YT Desktop → "−", then "+" to re-add the `.app` → restart the app. The "Open Full Disk Access settings…" button is right in the error. Repeat after every `.app` rebuild |
+| macOS asks for Keychain access                                                                 | Choose "Always Allow" — this is Chromium cookie decryption                                                                                                                                                                                                            |
+| Your browser is not in the list (e.g. Yandex Browser)                                          | Export `cookies.txt` with a browser extension and pick it in the **Cookies file** block — works without Full Disk Access and Keychain                                                                                                                                 |
+| "Failed to solve the YouTube JS challenge"                                                     | yt-dlp is outdated: update the app (in dev mode — `npm run fetch-bins`) and try again                                                                                                                                                                                 |
+| Nothing helps                                                                                  | Use a `cookies.txt` file (see above) — the most reliable workaround; also check that you are signed in to YouTube in the selected browser                                                                                                                             |
 
 ## Disclaimer
 

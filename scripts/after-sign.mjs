@@ -34,4 +34,13 @@ export default async function afterSign(context) {
   );
 
   console.log("[after-sign] подпись валидна ✓");
+  // ad-hoc переподпись меняет cdhash → TCC-grant (Full Disk Access) от
+  // предыдущей сборки перестаёт действовать, хотя тумблер в настройках
+  // macOS выглядит включённым. Предупреждаем прямо в момент сборки.
+  console.log(
+    "[after-sign] ⚠ Full Disk Access: cdhash изменился — пересоздайте запись " +
+      "в System Settings → Privacy & Security → Full Disk Access " +
+      "(выделите приложение, «−», затем «+» и добавьте .app заново), " +
+      "иначе чтение cookies браузера не будет работать.",
+  );
 }

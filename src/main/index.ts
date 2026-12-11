@@ -39,6 +39,8 @@ app.whenReady().then(() => {
     language: () => getSettings().language,
     // Cookies из браузера для yt-dlp (--cookies-from-browser) — из настроек
     cookiesFromBrowser: () => getSettings().cookiesFromBrowser,
+    // Файл cookies.txt для yt-dlp (--cookies) — из настроек (приоритетнее браузера)
+    cookiesFile: () => getSettings().cookiesFile,
     storage: createFileJobStorage(
       path.join(app.getPath("userData"), "jobs.json"),
     ),

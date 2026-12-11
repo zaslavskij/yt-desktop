@@ -45,7 +45,13 @@ const api = {
   /* files */
   files: {
     pickDir: () => invoke("files:pickDir"),
+    pickFile: () => invoke("files:pickFile"),
     reveal: (filePath: string) => invoke("files:reveal", { filePath }),
+  },
+  /* cookies */
+  cookies: {
+    check: (browser: IpcChannels["cookies:check"]["input"]["browser"]) =>
+      invoke("cookies:check", { browser }),
   },
   /* settings */
   settings: {
@@ -56,6 +62,8 @@ const api = {
   /* app */
   app: {
     version: () => invoke("app:version"),
+    openPrivacySettings: () => invoke("app:openPrivacySettings"),
+    openHelp: () => invoke("app:openHelp"),
   },
 } as const;
 
