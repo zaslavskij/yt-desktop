@@ -9,7 +9,7 @@ import type { Messages } from "../../shared/i18n";
 
 /** Классифицированные коды ошибок (все входят в ErrorCode). */
 export type YtdlpErrorClass =
-  "auth_required" | "rate_limited" | "cookies_failed";
+  "auth_required" | "rate_limited" | "cookies_failed" | "challenge_failed";
 
 /**
  * Маркеры в выводе yt-dlp (в нижнем регистре).
@@ -34,10 +34,40 @@ const MARKERS: { cls: YtdlpErrorClass; markers: string[] }[] = [
     markers: ["sign in to confirm", "not a bot"],
   },
   {
+    cls: "challenge_failed",
+    markers: [
+      "n challenge",
+      "error solving",
+      "the page needs to be reloaded",
+      "challenge solver",
+    ],
+  },
+  {
     cls: "rate_limited",
     markers: ["http error 429", "too many requests"],
   },
 ];
+
+/**
+ * Маркеры TCC-блокировки macOS (нет Full Disk Access): yt-dlp не может
+ * прочитать данные браузера и маскирует это как «база не найдена»
+ * (ENOENT из-за запрета на просмотр каталога) или «нет прав».
+ */
+const FDA_MARKERS = [
+  "operation not permitted",
+  "permission denied",
+  "could not find",
+];
+
+/**
+ * Похоже ли на TCC-блокировку macOS (для подсказки про Full Disk Access).
+ * Проверяется только внутри cookies_failed: маркеры широкие, но в других
+ * классах подсказка про FDA не нужна.
+ */
+export function isFdaBlocked(text: string): boolean {
+  const lower = text.toLowerCase();
+  return FDA_MARKERS.some((m) => lower.includes(m));
+}
 
 /**
  * Определяет класс ошибки по тексту вывода yt-dlp (обычно stderrTail).
@@ -66,7 +96,15 @@ export function classifiedMessage(
       return m.domain.authRequired(tail);
     case "rate_limited":
       return m.domain.rateLimited(tail);
-    case "cookies_failed":
-      return m.domain.cookiesFailed(browser ? m.cookies[browser] : "", tail);
+    case "challenge_failed":
+      return m.domain.challengeFailed(tail);
+    case "cookies_failed": {
+      const base = m.domain.cookiesFailed(
+        browser ? m.cookies[browser] : "",
+        tail,
+      );
+      // TCC-блокировка (нет Full Disk Access) — подсказываем реальное решение
+      return isFdaBlocked(tail) ? `${base} ${m.cookies.fdaHint}` : base;
+    }
   }
 }

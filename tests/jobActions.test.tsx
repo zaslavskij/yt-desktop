@@ -21,6 +21,7 @@ const SETTINGS: AppSettings = {
   theme: "system",
   language: "ru",
   cookiesFromBrowser: null,
+  cookiesFile: null,
 };
 
 function makeJob(over: Partial<Job> = {}): Job {

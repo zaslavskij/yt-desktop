@@ -3,6 +3,7 @@ import {
   summarizeFormats,
   buildYtdlpArgs,
   cookiesArgs,
+  remoteComponentsArgs,
   videoFormatSelector,
   pickPreviewThumbnail,
 } from "../src/main/downloader/formats";
@@ -433,6 +434,41 @@ describe("summarizeFormats", () => {
       expect(args).toContain("chrome");
     });
 
+    it("передаёт --cookies для файла cookies.txt (приоритетнее браузера)", () => {
+      const args = buildYtdlpArgs(
+        {
+          ...base,
+          audioOnly: false,
+          videoQuality: "max",
+          videoHeight: 1080,
+          audioQuality: "high",
+        },
+        null,
+        null,
+        "chrome",
+        "/tmp/cookies.txt",
+      );
+      expect(args).toContain("--cookies");
+      expect(args).toContain("/tmp/cookies.txt");
+      expect(args).not.toContain("--cookies-from-browser");
+    });
+
+    it("передаёт --remote-components ejs:github (автообновление EJS-решателя)", () => {
+      const args = buildYtdlpArgs(
+        {
+          ...base,
+          audioOnly: false,
+          videoQuality: "max",
+          videoHeight: 1080,
+          audioQuality: "high",
+        },
+        null,
+        null,
+      );
+      expect(args).toContain("--remote-components");
+      expect(args).toContain("ejs:github");
+    });
+
     it("не передаёт --cookies-from-browser если null", () => {
       const args = buildYtdlpArgs(
         {
@@ -458,9 +494,37 @@ describe("summarizeFormats", () => {
       ]);
     });
 
+    it("файл cookies.txt → --cookies с путём (приоритетнее браузера)", () => {
+      expect(cookiesArgs("chrome", "/tmp/ck.txt")).toEqual([
+        "--cookies",
+        "/tmp/ck.txt",
+      ]);
+      expect(cookiesArgs(null, "/tmp/ck.txt")).toEqual([
+        "--cookies",
+        "/tmp/ck.txt",
+      ]);
+    });
+
+    it("файл не задан → работает браузер; ничего не задано → пусто", () => {
+      expect(cookiesArgs("safari", null)).toEqual([
+        "--cookies-from-browser",
+        "safari",
+      ]);
+      expect(cookiesArgs(null, null)).toEqual([]);
+    });
+
     it("null / undefined → пусто", () => {
       expect(cookiesArgs(null)).toEqual([]);
       expect(cookiesArgs(undefined)).toEqual([]);
+    });
+  });
+
+  describe("remoteComponentsArgs", () => {
+    it("всегда разрешает автообновление EJS-скриптов с GitHub", () => {
+      expect(remoteComponentsArgs()).toEqual([
+        "--remote-components",
+        "ejs:github",
+      ]);
     });
   });
 });

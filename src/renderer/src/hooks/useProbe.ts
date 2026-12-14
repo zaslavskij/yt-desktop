@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import type { ProbeResult } from "@shared/types";
 import { ipc } from "@/lib/ipc";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorCode } from "@/lib/errors";
 
 /** Состояние пробы метаданных URL. */
 export type ProbeState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "ready"; data: ProbeResult }
-  | { status: "failed"; error: string };
+  | { status: "failed"; error: string; code: string | null };
 
 /**
  * Проба метаданных ссылки: запуск, сброс при смене URL.
@@ -30,7 +30,12 @@ export function useProbe() {
       setProbe({ status: "ready", data });
     } catch (e) {
       if (requestId !== requestIdRef.current) return;
-      setProbe({ status: "failed", error: errorMessage(e) });
+      // code — для условных действий в UI (например, кнопка FDA при cookies_failed)
+      setProbe({
+        status: "failed",
+        error: errorMessage(e),
+        code: errorCode(e),
+      });
     }
   }, []);
 

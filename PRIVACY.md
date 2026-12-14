@@ -6,7 +6,7 @@
 
 ### Какие данные обрабатываются
 
-- **Cookies браузера (опционально).** Если вы включите настройку «Cookies YouTube», приложение прочитает cookies выбранного вами браузера и передаст их встроенному инструменту yt-dlp исключительно для аутентификации запросов к YouTube. Cookies не сохраняются приложением, не копируются и не передаются третьим лицам; в настройках (`settings.json`) хранится только имя выбранного браузера.
+- **Cookies браузера (опционально).** Если вы включите настройку «Cookies YouTube», приложение прочитает cookies выбранного вами браузера (или указанный вами файл `cookies.txt`) и передаст их встроенному инструменту yt-dlp исключительно для аутентификации запросов к YouTube. Cookies не сохраняются приложением, не копируются и не передаются третьим лицам; в настройках (`settings.json`) хранится только имя выбранного браузера или путь к файлу `cookies.txt` (файл вы создаёте сами и можете удалить его в любой момент).
 - **Настройки и история загрузок** хранятся локально в папке данных приложения (`~/Library/Application Support/YT Desktop`: `settings.json`, `jobs.json`) и никуда не отправляются.
 
 ### Чего приложение НЕ делает
@@ -25,7 +25,7 @@
 
 ### What data is processed
 
-- **Browser cookies (optional).** If you enable the "YouTube cookies" setting, the app reads cookies of the browser you choose and passes them to the bundled yt-dlp tool solely to authenticate YouTube requests. Cookies are never stored, copied, or shared by the app; only the name of the chosen browser is kept in the settings (`settings.json`).
+- **Browser cookies (optional).** If you enable the "YouTube cookies" setting, the app reads cookies of the browser you choose (or a `cookies.txt` file you specify) and passes them to the bundled yt-dlp tool solely to authenticate YouTube requests. Cookies are never stored, copied, or shared by the app; only the name of the chosen browser or the path to the `cookies.txt` file is kept in the settings (`settings.json`) (you create the file yourself and can delete it at any time).
 - **Settings and download history** are stored locally in the app data folder (`~/Library/Application Support/YT Desktop`: `settings.json`, `jobs.json`) and never sent anywhere.
 
 ### What the app does NOT do

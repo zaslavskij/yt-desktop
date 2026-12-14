@@ -94,6 +94,9 @@ const youtubeFailures = {
     "WARNING: [youtube] test: Unable to download webpage: HTTP Error 429: Too Many Requests (caused by <HTTPError 429: Too Many Requests>)",
   cookiesfail:
     "ERROR: unable to extract cookies from chrome: could not find cookies database",
+  // Реальный вывод продакшена: падение EJS-решателя n-челленджа
+  challenge:
+    "WARNING: [youtube] test: n challenge solving failed: Some formats may be missing. Ensure you have a supported JavaScript runtime and challenge solver script distribution installed. For more details, refer to https://github.com/yt-dlp/yt-dlp/wiki/EJS\nERROR: [youtube] test: The page needs to be reloaded.",
 };
 
 if (process.env.FAKE_YTDLP_LOG) {

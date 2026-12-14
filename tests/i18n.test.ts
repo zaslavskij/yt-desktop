@@ -74,6 +74,19 @@ describe("каталоги сообщений", () => {
         m.cookies.keychainHint,
         `${lang}.cookies.keychainHint`,
       ).toBeTruthy();
+      expect(m.cookies.fdaHint, `${lang}.cookies.fdaHint`).toBeTruthy();
+      expect(
+        m.cookies.checkNoAccess("X"),
+        `${lang}.cookies.checkNoAccess`,
+      ).toBeTruthy();
+      expect(
+        m.cookies.checkNotFound("X"),
+        `${lang}.cookies.checkNotFound`,
+      ).toBeTruthy();
+      expect(m.cookies.fileLabel, `${lang}.cookies.fileLabel`).toBeTruthy();
+      expect(m.cookies.filePick, `${lang}.cookies.filePick`).toBeTruthy();
+      expect(m.cookies.fileClear, `${lang}.cookies.fileClear`).toBeTruthy();
+      expect(m.cookies.fileHint, `${lang}.cookies.fileHint`).toBeTruthy();
       for (const b of COOKIES_BROWSERS) {
         expect(m.cookies[b], `${lang}.cookies.${b}`).toBeTruthy();
       }

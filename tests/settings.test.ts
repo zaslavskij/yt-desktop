@@ -48,6 +48,7 @@ describe("settings", () => {
       theme: "system",
       language: "ru",
       cookiesFromBrowser: null,
+      cookiesFile: null,
     });
     expect(getSettings()).toEqual(s);
   });
@@ -72,6 +73,7 @@ describe("settings", () => {
       theme: "dark",
       language: "ru",
       cookiesFromBrowser: null,
+      cookiesFile: null,
     });
   });
 
@@ -127,6 +129,17 @@ describe("settings", () => {
     expect(() =>
       updateSettings({ cookiesFromBrowser: "netscape" as never }),
     ).toThrow();
+  });
+
+  it("cookiesFile: персист и сброс в null", async () => {
+    const { loadSettings, updateSettings } = await freshSettings();
+    loadSettings();
+    const s = updateSettings({ cookiesFile: "/tmp/cookies.txt" });
+    expect(s.cookiesFile).toBe("/tmp/cookies.txt");
+    const raw = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    expect(raw.cookiesFile).toBe("/tmp/cookies.txt");
+    // сброс файла
+    expect(updateSettings({ cookiesFile: null }).cookiesFile).toBeNull();
   });
 
   it("язык по умолчанию: русская локаль → ru", async () => {

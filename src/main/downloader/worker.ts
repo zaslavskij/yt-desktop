@@ -8,7 +8,12 @@ import { JobStore } from "./jobStore";
 import type { JobStorage } from "./jobStorage";
 import { createJobQueue } from "./queue";
 import { createJobRunner, type RunnerDeps } from "./jobRunner";
-import { cookiesArgs, jsRuntimeArgs, summarizeFormats } from "./formats";
+import {
+  cookiesArgs,
+  jsRuntimeArgs,
+  remoteComponentsArgs,
+  summarizeFormats,
+} from "./formats";
 import { classifyYtdlpError, classifiedMessage } from "./ytdlpErrors";
 import { runYtDlp } from "./ytDlp";
 import { ytdlpBin, jsRuntimeBin } from "../paths";
@@ -43,6 +48,8 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
     language: () => "ru",
     // Cookies из браузера по умолчанию выключены (в проде — из настроек)
     cookiesFromBrowser: () => null,
+    // Файл cookies.txt по умолчанию не используется (в проде — из настроек)
+    cookiesFile: () => null,
     ...next,
   };
   const store = new JobStore();
@@ -79,7 +86,8 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
         "-J",
         "--no-playlist",
         ...jsRuntimeArgs(jsRuntimeBin()),
-        ...cookiesArgs(deps.cookiesFromBrowser()),
+        ...remoteComponentsArgs(),
+        ...cookiesArgs(deps.cookiesFromBrowser(), deps.cookiesFile()),
         url,
       ]);
       if (res.code !== 0) {

@@ -11,7 +11,12 @@ import {
   pickDownloadedFile,
   renameDownloadedFile,
 } from "../files";
-import { buildYtdlpArgs, cookiesArgs, jsRuntimeArgs } from "./formats";
+import {
+  buildYtdlpArgs,
+  cookiesArgs,
+  jsRuntimeArgs,
+  remoteComponentsArgs,
+} from "./formats";
 import { parseProgressLine } from "./progress";
 import { runYtDlp } from "./ytDlp";
 import { classifyYtdlpError, classifiedMessage } from "./ytdlpErrors";
@@ -49,6 +54,11 @@ export type RunnerDeps = {
    * В проде — settings.cookiesFromBrowser.
    */
   cookiesFromBrowser: () => CookiesBrowser | null;
+  /**
+   * Файл cookies.txt (--cookies); null — не использовать. Имеет приоритет
+   * над cookiesFromBrowser. В проде — settings.cookiesFile.
+   */
+  cookiesFile: () => string | null;
 };
 
 export type JobRunner = {
@@ -122,7 +132,8 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
           "%(title)s",
           "--no-playlist",
           ...jsRuntimeArgs(jsRuntimeBin()),
-          ...cookiesArgs(deps.cookiesFromBrowser()),
+          ...remoteComponentsArgs(),
+          ...cookiesArgs(deps.cookiesFromBrowser(), deps.cookiesFile()),
           job.url,
         ],
         { onSpawn: (proc) => (rj.proc = proc) },
@@ -161,6 +172,7 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
         dir,
         rt,
         deps.cookiesFromBrowser(),
+        deps.cookiesFile(),
       );
       const res = await runYtDlp(ytdlpBin(), args, {
         onSpawn: (proc) => (rj.proc = proc),

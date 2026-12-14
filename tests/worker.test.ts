@@ -276,6 +276,67 @@ describe("cookies и классификация ошибок YouTube", () => {
     w.deleteJob(job.id);
   });
 
+  it("файл cookies.txt уходит во все фазы и приоритетнее браузера", async () => {
+    process.env.FAKE_YTDLP_LOG = logFile;
+    fs.writeFileSync(logFile, "");
+    const w = createWorker({
+      downloadsDir: () => tmpDir,
+      cookiesFromBrowser: () => "chrome",
+      cookiesFile: () => "/tmp/cookies.txt",
+    });
+    const job = w.createJob(makeInput());
+    await w.probeUrl("https://example.com/watch?v=test");
+    await waitUntil(
+      () => w.listJobs().find((j) => j.id === job.id)?.status === "done",
+      "задача завершилась",
+    );
+
+    const argLines = fs
+      .readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter((l) => l.startsWith("args:"));
+    expect(argLines).toHaveLength(3);
+    for (const line of argLines) {
+      expect(line).toContain("--cookies /tmp/cookies.txt");
+      expect(line).not.toContain("--cookies-from-browser");
+    }
+    w.deleteJob(job.id);
+  });
+
+  it("EJS: --remote-components ejs:github уходит во все фазы yt-dlp", async () => {
+    process.env.FAKE_YTDLP_LOG = logFile;
+    fs.writeFileSync(logFile, "");
+    const w = createWorker({ downloadsDir: () => tmpDir });
+    const job = w.createJob(makeInput());
+    await w.probeUrl("https://example.com/watch?v=test");
+    await waitUntil(
+      () => w.listJobs().find((j) => j.id === job.id)?.status === "done",
+      "задача завершилась",
+    );
+
+    const argLines = fs
+      .readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter((l) => l.startsWith("args:"));
+    expect(argLines).toHaveLength(3);
+    for (const line of argLines) {
+      expect(line).toContain("--remote-components ejs:github");
+    }
+    w.deleteJob(job.id);
+  });
+
+  it("сбой n-челленджа (EJS) → challenge_failed с подсказкой обновить yt-dlp", async () => {
+    process.env.FAKE_YTDLP_MODE = "challenge";
+    const job = createJob(makeInput());
+    await waitUntil(() => jobById(job.id)?.status === "error", "задача упала");
+
+    const failed = jobById(job.id)!;
+    expect(failed.error).toBe("challenge_failed");
+    expect(failed.errorDetail).toContain("fetch-bins");
+    expect(failed.errorDetail).toContain("The page needs to be reloaded");
+    deleteJob(job.id);
+  });
+
   it("botcheck на фазе заголовка → auth_required с подсказкой", async () => {
     process.env.FAKE_YTDLP_MODE = "botcheck";
     const job = createJob(makeInput());
