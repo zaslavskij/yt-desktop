@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/zaslavskij/yt-desktop/compare/v0.8.1...v0.9.0) (2026-12-14)
+
+
+### Features
+
+* cookies — FDA-диагностика (TCC/cdhash), фолбэк cookies.txt, EJS-обновление и справка по проблемам ([#18](https://github.com/zaslavskij/yt-desktop/issues/18)) ([35e24dd](https://github.com/zaslavskij/yt-desktop/commit/35e24dd6cc83c24862727e708beaee03e550a953))
+
 ## [0.8.1](https://github.com/zaslavskij/yt-desktop/compare/v0.8.0...v0.8.1) (2026-12-08)
 
 
