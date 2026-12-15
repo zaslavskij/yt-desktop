@@ -3,7 +3,7 @@
  * electron мокается (Notification/BrowserWindow/shell) по образцу settings.test.ts.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
-import type { Job } from "../src/shared/types";
+import type { Job, PlaylistGroupSummary } from "../src/shared/types";
 
 const h = vi.hoisted(() => ({
   shown: [] as Array<{ title: string; body: string; click: () => void }>,
@@ -61,6 +61,7 @@ function makeJob(overrides: Partial<Job> = {}): Job {
     filePath: null,
     fileName: null,
     fileSize: null,
+    playlist: null,
     createdAt: 1700000000,
     ...overrides,
   };
@@ -261,5 +262,93 @@ describe("initNotifications", () => {
     expect(h.revealed).toEqual([]);
     h.shown[1].click();
     expect(h.revealed).toEqual(["/tmp/b.mp4"]);
+  });
+});
+
+describe("groupNotificationFor (плейлисты)", () => {
+  const summary = (over: Partial<PlaylistGroupSummary> = {}) => ({
+    playlistId: "g1",
+    title: "Мой плейлист",
+    total: 10,
+    done: 8,
+    error: 2,
+    cancelled: 0,
+    ...over,
+  });
+
+  it("все скачаны → «Плейлист скачан» с названием и счётом", async () => {
+    const { groupNotificationFor } = await fresh();
+    const payload = groupNotificationFor(summary({ done: 10, error: 0 }));
+    expect(payload).toEqual({
+      title: "Плейлист скачан",
+      body: "«Мой плейлист»: скачано 10 из 10",
+      action: { type: "focus" },
+    });
+  });
+
+  it("есть ошибки → «Плейлист скачан частично» с числом ошибок", async () => {
+    const { groupNotificationFor } = await fresh();
+    const payload = groupNotificationFor(summary());
+    expect(payload?.title).toBe("Плейлист скачан частично");
+    expect(payload?.body).toBe("«Мой плейлист»: скачано 8 из 10, ошибок: 2");
+  });
+
+  it("всё отменено → null (отмену не оповещаем)", async () => {
+    const { groupNotificationFor } = await fresh();
+    expect(
+      groupNotificationFor(summary({ done: 0, error: 0, cancelled: 10 })),
+    ).toBe(null);
+  });
+
+  it("en: «Playlist downloaded» / «Playlist partially downloaded»", async () => {
+    const { groupNotificationFor } = await fresh();
+    expect(
+      groupNotificationFor(summary({ done: 10, error: 0 }), "en")?.title,
+    ).toBe("Playlist downloaded");
+    expect(groupNotificationFor(summary(), "en")?.body).toBe(
+      "“Мой плейлист”: 8 of 10 downloaded, errors: 2",
+    );
+  });
+});
+
+describe("initNotifications: плейлисты", () => {
+  it("поштучные оповещения задач плейлиста молчат; groupFinished → одно сводное", async () => {
+    const { initNotifications, jobEvents } = await fresh();
+    initNotifications();
+
+    const playlist = { id: "g1", title: "Мой плейлист", index: 1, total: 2 };
+    jobEvents.emit(
+      "updated",
+      makeJob({
+        status: "done",
+        playlist,
+        filePath: "/tmp/a.mp4",
+        fileName: "a.mp4",
+      }),
+    );
+    jobEvents.emit(
+      "updated",
+      makeJob({
+        status: "error",
+        playlist: { ...playlist, index: 2 },
+        errorDetail: "boom",
+      }),
+    );
+    // поштучных оповещений быть не должно
+    expect(h.shown).toHaveLength(0);
+
+    jobEvents.emit("groupFinished", {
+      playlistId: "g1",
+      title: "Мой плейлист",
+      total: 2,
+      done: 1,
+      error: 1,
+      cancelled: 0,
+    });
+
+    expect(h.shown).toHaveLength(1);
+    expect(h.shown[0].title).toBe("Плейлист скачан частично");
+    h.shown[0].click();
+    expect(h.focusCount).toBe(1);
   });
 });

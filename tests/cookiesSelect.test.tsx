@@ -201,6 +201,22 @@ describe("CookiesSelect", () => {
     expect(cookiesCheckMock).toHaveBeenCalledWith("chrome");
   });
 
+  it("тост не зацикливается: повторный рендер не перезапускает preflight", async () => {
+    cookiesCheckMock.mockResolvedValue("no_access");
+    useSettingsStore.setState({ cookiesFromBrowser: "chrome" });
+    render(<CookiesSelect />);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(cookiesCheckMock).toHaveBeenCalledTimes(1);
+    // закрытие тоста рендерит компонент: раньше нестабильный checkAccess
+    // перезапускал эффект — тост «вставал» бесконечно
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    // даём отработать «хвостовым» эффектам: повторной проверки быть не должно
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(cookiesCheckMock).toHaveBeenCalledTimes(1);
+  });
+
   it("preflight: браузер не найден → тост с подсказкой", async () => {
     cookiesCheckMock.mockResolvedValue("not_found");
     render(<CookiesSelect />);

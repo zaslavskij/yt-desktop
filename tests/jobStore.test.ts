@@ -41,6 +41,7 @@ function makeJob(over: Partial<Job> = {}): Job {
     filePath: null,
     fileName: null,
     fileSize: null,
+    playlist: null,
     createdAt: Math.floor(Date.now() / 1000),
     ...over,
   };

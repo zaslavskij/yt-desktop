@@ -8,10 +8,41 @@ import fs from "fs";
 import { jobEvents } from "./events";
 import { messages } from "../../shared/i18n";
 import type { JobStorage } from "./jobStorage";
-import type { CreateJobInput, Job, Language } from "../../shared/types";
+import type {
+  CreateJobInput,
+  Job,
+  Language,
+  PlaylistGroupSummary,
+  PlaylistRef,
+} from "../../shared/types";
 
 /** Дебаунс записи прогресс-обновлений (мс). */
 const SAVE_DEBOUNCE_MS = 500;
+
+/** Активные статусы задач (очередь/загрузка). */
+const isActive = (job: Job): boolean =>
+  job.status === "pending" || job.status === "processing";
+
+/**
+ * Сводка по группе плейлиста: сколько завершено / с ошибками / отменено.
+ * total — по фактическим задачам в истории (могли быть удалены).
+ */
+export function summarizeGroup(
+  jobs: Job[],
+  playlist: PlaylistRef,
+): PlaylistGroupSummary {
+  const members = jobs.filter((j) => j.playlist?.id === playlist.id);
+  const count = (status: Job["status"]): number =>
+    members.filter((j) => j.status === status).length;
+  return {
+    playlistId: playlist.id,
+    title: playlist.title,
+    total: members.length || playlist.total,
+    done: count("done"),
+    error: count("error"),
+    cancelled: count("cancelled"),
+  };
+}
 
 /**
  * Нормализует задачу из истории при восстановлении после перезапуска:
@@ -72,7 +103,8 @@ export class JobStore {
       id: crypto.randomUUID(),
       url: input.url,
       status: "pending",
-      title: null,
+      title: input.title ?? null,
+      playlist: input.playlist ?? null,
       progress: 0,
       speed: null,
       audioOnly: input.audioOnly,
@@ -113,6 +145,16 @@ export class JobStore {
     );
     if (progressOnly) this.scheduleSave();
     else this.saveNow();
+    // Плейлист завершён (активных задач в группе не осталось) — сводка
+    // для одного группового оповещения вместо спама поштучными.
+    if (job.playlist && !progressOnly) this.emitGroupFinished(job.playlist);
+  }
+
+  /** Публикует сводку группы, если в ней не осталось активных задач. */
+  private emitGroupFinished(playlist: PlaylistRef): void {
+    const jobs = this.list();
+    if (jobs.some((j) => j.playlist?.id === playlist.id && isActive(j))) return;
+    jobEvents.emit("groupFinished", summarizeGroup(jobs, playlist));
   }
 
   /** Удаляет задачу и публикует событие deleted. */

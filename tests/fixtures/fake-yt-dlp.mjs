@@ -25,6 +25,7 @@ const args = process.argv.slice(2);
 const mode = process.env.FAKE_YTDLP_MODE ?? "ok";
 const isTitle = args.includes("--print");
 const isProbe = args.includes("-J") || args.includes("--dump-json");
+const isFlatPlaylist = args.includes("--flat-playlist");
 const outputIdx = args.indexOf("--output");
 const outputTemplate = outputIdx !== -1 ? args[outputIdx + 1] : null;
 const ext = args.includes("--extract-audio") ? "mp3" : "mp4";
@@ -86,6 +87,33 @@ const fakeInfo = {
 
 const phase = isTitle ? "title" : isProbe ? "probe" : "download";
 
+/** Flat-проба плейлиста (режим playlist): состав с дублем и битой записью. */
+const fakePlaylist = {
+  _type: "playlist",
+  title: "Fake Playlist",
+  thumbnail: "https://i.ytimg.com/vi/fake/hqdefault.jpg",
+  entries: [
+    {
+      id: "fake0000001",
+      url: "https://www.youtube.com/watch?v=fake0000001",
+      title: "Fake Video 1",
+      duration: 100,
+    },
+    {
+      id: "fake0000002",
+      webpage_url: "https://www.youtube.com/watch?v=fake0000002",
+      title: "Fake Video 2",
+      duration: 200,
+      thumbnail: "https://i.ytimg.com/vi/fake/hqdefault.jpg",
+    },
+    // дубликат id — должен отфильтроваться
+    { id: "fake0000001", title: "Дубликат", duration: 100 },
+    null,
+    // без URL и валидного YouTube-id — должен отфильтроваться
+    { id: "zzz", title: "Без URL", duration: 50 },
+  ],
+};
+
 /** Ошибки YouTube: падают во всех фазах с соответствующим выводом stderr. */
 const youtubeFailures = {
   botcheck:
@@ -113,6 +141,23 @@ if (youtubeFailures[mode]) {
 }
 
 if (isProbe) {
+  if (mode === "playlist") {
+    // flat-проба — состав плейлиста; полная проба — одиночное видео
+    if (isFlatPlaylist) {
+      console.log(JSON.stringify(fakePlaylist));
+    } else {
+      console.log(JSON.stringify(fakeInfo));
+    }
+    process.exit(0);
+  }
+  if (mode === "playlist-video" && isFlatPlaylist) {
+    // flat-проба вернула одиночное видео (не плейлист) — вызывающий
+    // должен перейти на обычную пробу
+    console.log(
+      JSON.stringify({ _type: "video", id: "fake", title: "Fake Video" }),
+    );
+    process.exit(0);
+  }
   if (mode === "probe-fail") {
     console.error("fake yt-dlp: probe error");
     process.exit(1);

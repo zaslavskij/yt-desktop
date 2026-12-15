@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { ProbeResult } from "@shared/types";
+import type { MediaProbe } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 import { errorMessage, errorCode } from "@/lib/errors";
 
@@ -7,11 +7,12 @@ import { errorMessage, errorCode } from "@/lib/errors";
 export type ProbeState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "ready"; data: ProbeResult }
+  | { status: "ready"; data: MediaProbe }
   | { status: "failed"; error: string; code: string | null };
 
 /**
- * Проба метаданных ссылки: запуск, сброс при смене URL.
+ * Проба метаданных ссылки (видео или плейлист): запуск, сброс при смене URL.
+ * forceVideo — принудительно как одиночное видео (watch?v=…&list=…).
  * Устаревшие ответы игнорируются (гонки при быстрой смене URL).
  * Коррекция формы под доступные форматы остаётся на стороне компонента.
  * run/reset — стабильные (useCallback): их можно класть в deps эффектов.
@@ -21,11 +22,11 @@ export function useProbe() {
   /** id последнего запроса: ответы с другим id считаются устаревшими. */
   const requestIdRef = useRef(0);
 
-  const run = useCallback(async (url: string) => {
+  const run = useCallback(async (url: string, forceVideo = false) => {
     const requestId = ++requestIdRef.current;
     setProbe({ status: "loading" });
     try {
-      const data = await ipc.jobs.probe(url);
+      const data = await ipc.jobs.probe(url, forceVideo);
       if (requestId !== requestIdRef.current) return;
       setProbe({ status: "ready", data });
     } catch (e) {

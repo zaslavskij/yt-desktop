@@ -46,6 +46,7 @@ src/
     ├── main.tsx             — entry point
     ├── index.css            — @import "tailwindcss" (ДОЛЖЕН быть первой строкой!)
     ├── components/          — DownloadForm, JobsTable, JobRow, JobActions, JobProgressBar, EmptyState
+    │   │                      PlaylistPanel (состав плейлиста), PlaylistGroup (группа в таблице),
     │   │                      ContextMenu, QualityOptionList, ThemeToggle, LanguageSelect, CookiesSelect,
     │   │                      DownloadsDirSelect, AppFooter
     │   └── ui/              — Button, Input, Spinner, Toast, ErrorBoundary (базовые компоненты)
@@ -62,10 +63,11 @@ src/
 | Канал                           | Направление     | Описание                                   |
 | ------------------------------- | --------------- | ------------------------------------------ |
 | `jobs:create`                   | renderer → main | Создать задачу (url, audioOnly, quality)   |
+| `jobs:createMany`               | renderer → main | Создать задачи из плейлиста (N штук)       |
 | `jobs:list`                     | renderer → main | Список всех задач                          |
 | `jobs:cancel`                   | renderer → main | Отменить задачу (SIGTERM → SIGKILL)        |
 | `jobs:delete`                   | renderer → main | Удалить задачу + файлы                     |
-| `jobs:probe`                    | renderer → main | Метаданные URL без скачивания              |
+| `jobs:probe`                    | renderer → main | Метаданные URL: видео или плейлист         |
 | `files:pickDir`                 | renderer → main | Диалог выбора папки                        |
 | `files:pickFile`                | renderer → main | Диалог выбора файла cookies.txt            |
 | `cookies:check`                 | renderer → main | Preflight-доступ к cookies браузера (TCC)  |
@@ -282,6 +284,41 @@ const isBlocked = loading || blocked || Boolean(props.disabled);
 enabled:hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50
 ```
 
+#### Плейлисты: разворачивание в N задач, а не одна задача на весь плейлист
+
+Ссылка плейлиста (или канала) больше не качается как «первое видео»: `--no-playlist`
+в ядре загрузки **сохранён намеренно** (одна задача = один файл = один прогресс),
+а плейлист разворачивается в N обычных задач на уровне пробы/создания.
+
+- **Проба** (`worker.probeMedia`): URL «похож на плейлист» (`looksLikePlaylistUrl`:
+  `list=`, `/playlist`, `/channel/`, `/@`, `/user/`) → быстрая `yt-dlp -J --flat-playlist`
+  (один запрос, без резолва форматов каждого ролика) → `PlaylistProbeResult` из
+  `summarizePlaylist` (`formats.ts`). Не плейлист / `forceVideo` → обычная полная проба
+  видео. `watch?v=…&list=…` возвращает `hasSingleVideo` — UI показывает переключатель
+  «Это видео / Весь плейлист» («Это видео» перепрашивает с `forceVideo: true`).
+- **Создание** (`worker.createJobs`, IPC `jobs:createMany`): каждому элементу — своя
+  задача с общим `playlist: { id, title, index, total }` (uuid группы генерирует main).
+  Заголовок берётся из flat-пробы → **фаза получения названия пропускается** (экономия
+  запуска yt-dlp на ролик). Дубли URL внутри запроса отбрасываются до создания —
+  `index`/`total` согласованы. Качество для плейлиста — tier без `videoHeight`:
+  работает существующий фолбэк `LEGACY_TIER_CAP` в `buildYtdlpArgs`.
+- **Файлы** (`renameDownloadedFile`): для плейлиста — подпапка с названием + префикс
+  индекса («Плейлист/01 - Заголовок.mp4»); одиночные видео — как раньше, в корень.
+- **Таблица загрузок**: `JobsTable.groupJobs` группирует задачи по `playlist.id`
+  (позиция группы — по самой свежей задаче, внутри — по `playlist.index`);
+  `PlaylistGroup` — сворачиваемая шапка с агрегатным прогрессом и действиями
+  «отменить все / повторить ошибки / удалить плейлист» (двухшаговое подтверждение).
+  Повтор задачи (`handleRetry`) сохраняет `title`/`playlist` — повтор остаётся в группе.
+- **Уведомления**: поштучные для задач с `playlist` молчат (иначе спам на 50 роликов);
+  `JobStore` публикует `groupFinished` (сводка `summarizeGroup`), когда в группе не
+  остаётся активных задач → одно оповещение `groupNotificationFor` («Плейлист скачан /
+  скачан частично»). Всё отменено (`done + error == 0`) — не оповещаем.
+
+**Грабли:** flat-проба обязана идти **до** полной — полная проба плейлиста резолвит
+форматы всех роликов (минуты на крупный плейлист и rate-limit YouTube). `summarizePlaylist`
+возвращает `null` для не-плейлистов — вызывающий молча падает на видео-пробу (поэтому
+режим `playlist` фейкового yt-dlp отдаёт плейлист только для `--flat-playlist`).
+
 #### Качество видео: три уровня + оценка размера в ProbeResult
 
 `ProbeResult.videoOptions` — три уровня качества (`max`/`medium`/`min`), резолвленные из лестницы
@@ -479,7 +516,7 @@ release notes собирает **release-please** автоматически.
 ### Тесты
 
 ```bash
-npm test            # vitest run — 217 тестов
+npm test            # vitest run — 218 тестов
 npm run test:watch  # watch mode
 ```
 

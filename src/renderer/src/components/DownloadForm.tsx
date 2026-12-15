@@ -1,6 +1,8 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import type {
   CreateJobInput,
+  CreateJobsInput,
+  PlaylistProbeResult,
   VideoOption,
   VideoQuality,
   AudioQuality,
@@ -11,6 +13,7 @@ import { reconcileFormWithProbe } from "@/lib/reconcileProbe";
 import { errorMessage } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import { useSettingsStore } from "@/stores/settings";
+import { useJobsStore } from "@/stores/jobs";
 import { useMessages } from "@/hooks/useMessages";
 import { useProbe } from "@/hooks/useProbe";
 import { useToast } from "@/hooks/useToast";
@@ -19,6 +22,7 @@ import Button from "./ui/Button";
 import Spinner from "./ui/Spinner";
 import Toast from "./ui/Toast";
 import { ContextMenu } from "./ContextMenu";
+import { PlaylistPanel } from "./PlaylistPanel";
 import { QualityOptionList, type QualityOption } from "./QualityOptionList";
 
 /** Разрешение в пикселях: «1920×1080»; без данных — пустая строка. */
@@ -32,17 +36,23 @@ const URL_RE = /^https?:\/\//;
 
 interface DownloadFormProps {
   onSubmit: (input: CreateJobInput) => Promise<void> | void;
+  /** Разворачивает плейлист в N задач (jobs:createMany). */
+  onSubmitMany: (input: CreateJobsInput) => Promise<unknown> | void;
   onSubmitted?: () => void;
 }
 
 export default function DownloadForm({
   onSubmit,
+  onSubmitMany,
   onSubmitted,
 }: DownloadFormProps) {
   const settings = useSettingsStore();
   const m = useMessages();
   const { probe, run: runProbe, reset: resetProbe } = useProbe();
   const { toast, showToast, hideToast } = useToast();
+  // Задачи — для дедупа элементов плейлиста («Уже добавлен»)
+  const jobs = useJobsStore((s) => s.jobs);
+  const duplicates = useMemo(() => new Set(jobs.map((j) => j.url)), [jobs]);
 
   const [url, setUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -52,6 +62,18 @@ export default function DownloadForm({
   const [submitting, setSubmitting] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** Выбранные id элементов плейлиста. */
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  /** Последняя проба-плейлист (для переключателя «Это видео / Весь плейлист»). */
+  const [lastPlaylist, setLastPlaylist] = useState<PlaylistProbeResult | null>(
+    null,
+  );
+  /** Режим для watch?v=…&list=…: качать плейлист или только это видео. */
+  const [playlistMode, setPlaylistMode] = useState<"playlist" | "video">(
+    "playlist",
+  );
+  /** Проба, для которой уже инициализирован выбор (сбрасывается при перепробе). */
+  const initializedProbeRef = useRef<unknown>(null);
   const prevUrlRef = useRef(url);
   const urlInputRef = useRef<HTMLInputElement>(null);
   /** Автопроба после вставки ссылки (срабатывает после применения значения). */
@@ -76,12 +98,34 @@ export default function DownloadForm({
     if (prevUrlRef.current !== url) {
       prevUrlRef.current = url;
       resetProbe();
+      setLastPlaylist(null);
+      setPlaylistMode("playlist");
+      setSelectedIds(new Set());
+      initializedProbeRef.current = null;
     }
   }, [url, resetProbe]);
 
-  // Коррекция формы под доступные форматы (чистая логика — lib/reconcileProbe)
+  // Проба-плейлист: запоминаем состав и выбираем все недублированные
+  // элементы (выбор сбрасывается только при перепробе — «Обновить»)
   useEffect(() => {
-    if (probe.status !== "ready") return;
+    if (probe.status !== "ready" || probe.data.kind !== "playlist") return;
+    if (initializedProbeRef.current === probe.data) return;
+    initializedProbeRef.current = probe.data;
+    setLastPlaylist(probe.data);
+    setPlaylistMode("playlist");
+    setSelectedIds(
+      new Set(
+        probe.data.entries
+          .filter((e) => !duplicates.has(e.url))
+          .map((e) => e.id),
+      ),
+    );
+  }, [probe, duplicates]);
+
+  // Коррекция формы под доступные форматы (чистая логика — lib/reconcileProbe);
+  // для плейлиста форматы не резолвятся — уровни применяются как cap
+  useEffect(() => {
+    if (probe.status !== "ready" || probe.data.kind !== "video") return;
     const patch = reconcileFormWithProbe(probe.data, {
       audioOnly,
       videoQuality,
@@ -110,6 +154,20 @@ export default function DownloadForm({
     await runProbe(url);
   };
 
+  /**
+   * Переключение «Весь плейлист / Это видео» (watch?v=…&list=…):
+   * перезапуск пробы — для одиночного видео с --no-playlist.
+   */
+  const switchPlaylistMode = (mode: "playlist" | "video") => {
+    if (mode === playlistMode) return;
+    if (controlsDisabled) {
+      disabledToast();
+      return;
+    }
+    setPlaylistMode(mode);
+    void runProbe(url, mode === "video");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url) {
@@ -129,21 +187,51 @@ export default function DownloadForm({
       disabledToast();
       return;
     }
+    const media = probe.data;
     setSubmitting(true);
     try {
-      const selected = probe.data.videoOptions.find(
-        (o) => o.tier === videoQuality,
-      );
-      await onSubmit({
-        url,
-        audioOnly,
-        videoQuality,
-        videoHeight: selected?.height ?? null,
-        audioQuality,
-      });
+      if (media.kind === "playlist" && playlistMode === "playlist") {
+        // Плейлист: N задач, каждая — одиночный ролик (с дедупом)
+        const entries = media.entries.filter(
+          (e) => selectedIds.has(e.id) && !duplicates.has(e.url),
+        );
+        if (entries.length === 0) {
+          showToast(m.playlist.empty);
+          return;
+        }
+        await onSubmitMany({
+          playlistTitle: media.title || "Playlist",
+          entries: entries.map((e) => ({
+            url: e.url,
+            title: e.title,
+            duration: e.duration,
+          })),
+          audioOnly,
+          videoQuality,
+          videoHeight: null,
+          audioQuality,
+        });
+        showToast(m.playlist.added(entries.length));
+      } else {
+        const selected =
+          media.kind === "video"
+            ? media.videoOptions.find((o) => o.tier === videoQuality)
+            : undefined;
+        await onSubmit({
+          url,
+          audioOnly,
+          videoQuality,
+          videoHeight: selected?.height ?? null,
+          audioQuality,
+        });
+        showToast(m.form.added);
+      }
       setUrl("");
       resetProbe();
-      showToast(m.form.added);
+      setLastPlaylist(null);
+      setPlaylistMode("playlist");
+      setSelectedIds(new Set());
+      initializedProbeRef.current = null;
       onSubmitted?.();
     } catch (e) {
       showToast(errorMessage(e));
@@ -246,32 +334,46 @@ export default function DownloadForm({
     setCtxMenu(null);
   };
 
+  // Видео-проба (одиночное видео); для плейлиста форматы не резолвятся —
+  // уровни качества работают как cap (см. buildYtdlpArgs / LEGACY_TIER_CAP)
+  const videoProbe =
+    probe.status === "ready" && probe.data.kind === "video" ? probe.data : null;
+  const playlistProbe =
+    probe.status === "ready" && probe.data.kind === "playlist"
+      ? probe.data
+      : null;
+  /** Качаем весь плейлист, а не «это видео» — панель состава видна. */
+  const playlistActive = playlistProbe !== null && playlistMode === "playlist";
+  /** Сколько элементов реально уйдёт в очередь (выбрано и не дубль). */
+  const selectedCount = playlistProbe
+    ? playlistProbe.entries.filter(
+        (e) => selectedIds.has(e.id) && !duplicates.has(e.url),
+      ).length
+    : 0;
+
   // Опции видео: при готовой пробе — резолвленные уровни (разрешение + размер),
   // иначе — заглушки уровней без данных (graceful degradation)
-  const videoOpts: VideoOption[] =
-    probe.status === "ready"
-      ? probe.data.videoOptions
-      : VIDEO_QUALITIES.map((tier) => ({
-          tier,
-          width: null,
-          height: null,
-          sizeBytes: null,
-        }));
-  const audioOpts: AudioQuality[] =
-    probe.status === "ready" ? probe.data.audioOptions : [...AUDIO_QUALITIES];
+  const videoOpts: VideoOption[] = videoProbe
+    ? videoProbe.videoOptions
+    : VIDEO_QUALITIES.map((tier) => ({
+        tier,
+        width: null,
+        height: null,
+        sizeBytes: null,
+      }));
+  const audioOpts: AudioQuality[] = videoProbe
+    ? videoProbe.audioOptions
+    : [...AUDIO_QUALITIES];
   const noFormats =
-    probe.status === "ready" &&
-    videoOpts.length === 0 &&
-    audioOpts.length === 0;
+    videoProbe !== null && videoOpts.length === 0 && audioOpts.length === 0;
   const controlsDisabled = probe.status !== "ready" || submitting;
 
   // Превью ролика: лучшее изображение из thumbnails, фолбэк — thumbnail
-  const previewSrc =
-    probe.status === "ready"
-      ? (probe.data.previewUrl ?? probe.data.thumbnailUrl)
-      : null;
+  const previewSrc = videoProbe
+    ? (videoProbe.previewUrl ?? videoProbe.thumbnailUrl)
+    : null;
   // Название для alt-текста превью (сужение типа рядом с previewSrc)
-  const previewTitle = probe.status === "ready" ? probe.data.title : "";
+  const previewTitle = videoProbe ? videoProbe.title : "";
 
   const videoOptions: QualityOption<VideoQuality>[] = videoOpts.map((opt) => ({
     value: opt.tier,
@@ -282,7 +384,7 @@ export default function DownloadForm({
   const audioOptions: QualityOption<AudioQuality>[] = audioOpts.map((q) => ({
     value: q,
     label: m.labels.audioQuality[q],
-    sizeBytes: probe.status === "ready" ? probe.data.audioSizes[q] : undefined,
+    sizeBytes: videoProbe ? videoProbe.audioSizes[q] : undefined,
   }));
 
   return (
@@ -357,11 +459,11 @@ export default function DownloadForm({
               <span>{m.form.fetchingMetadata}</span>
             </div>
           )}
-          {probe.status === "ready" && probe.data.title && (
+          {videoProbe && videoProbe.title && (
             <p className="text-ink-2 text-sm">
-              <span className="text-ink font-semibold">{probe.data.title}</span>
-              {probe.data.duration !== null &&
-                ` · ${formatDuration(probe.data.duration)}`}
+              <span className="text-ink font-semibold">{videoProbe.title}</span>
+              {videoProbe.duration !== null &&
+                ` · ${formatDuration(videoProbe.duration)}`}
             </p>
           )}
           {probe.status === "failed" && (
@@ -396,11 +498,79 @@ export default function DownloadForm({
         </div>
       )}
 
+      {/* Переключатель для watch?v=…&list=…: весь плейлист или это видео */}
+      {lastPlaylist?.hasSingleVideo && (
+        <div
+          role="radiogroup"
+          aria-label={m.playlist.modeLabel}
+          className={`border-line bg-surface-2 flex h-[42px] rounded-lg border p-1 ${controlsDisabled ? "opacity-60" : ""}`}
+        >
+          {(["playlist", "video"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={playlistMode === mode}
+              aria-disabled={controlsDisabled || undefined}
+              tabIndex={playlistMode === mode ? 0 : -1}
+              onClick={() => switchPlaylistMode(mode)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "ArrowLeft" ||
+                  e.key === "ArrowRight" ||
+                  e.key === "ArrowUp" ||
+                  e.key === "ArrowDown"
+                ) {
+                  e.preventDefault();
+                  switchPlaylistMode(
+                    playlistMode === "playlist" ? "video" : "playlist",
+                  );
+                }
+              }}
+              className={`flex flex-1 items-center justify-center rounded-md px-4 text-sm font-medium transition-all ${
+                playlistMode === mode
+                  ? "bg-accent-solid text-white shadow-sm"
+                  : controlsDisabled
+                    ? "text-ink-4 cursor-not-allowed"
+                    : "text-ink-2 hover:bg-surface-3"
+              }`}
+            >
+              {mode === "playlist"
+                ? m.playlist.modePlaylist
+                : m.playlist.modeVideo}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Состав плейлиста: чекбоксы, дедуп, «выбрать все / снять все» */}
+      {playlistActive && playlistProbe && (
+        <PlaylistPanel
+          playlist={playlistProbe}
+          selected={selectedIds}
+          duplicates={duplicates}
+          disabled={controlsDisabled}
+          disabledToast={disabledToast}
+          onToggle={(id) =>
+            setSelectedIds((prev) => {
+              const next = new Set(prev);
+              if (next.has(id)) next.delete(id);
+              else next.add(id);
+              return next;
+            })
+          }
+          onSelectAll={() =>
+            setSelectedIds(new Set(playlistProbe.entries.map((e) => e.id)))
+          }
+          onSelectNone={() => setSelectedIds(new Set())}
+        />
+      )}
+
       {/* Превью + табы: Видео / Аудио (MP3) */}
-      {(previewSrc !== null || audioOpts.length > 0) && (
+      {playlistActive || previewSrc !== null || audioOpts.length > 0 ? (
         <div className="flex items-start gap-4">
           {/* Превью ролика: не шире 40% формы, высота автоматическая */}
-          {previewSrc !== null && (
+          {!playlistActive && previewSrc !== null && (
             <img
               key={previewSrc}
               src={previewSrc}
@@ -463,7 +633,7 @@ export default function DownloadForm({
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
       {/* Список качества видео — с размерами */}
       {!audioOnly && videoOpts.length > 0 && (
@@ -480,9 +650,9 @@ export default function DownloadForm({
 
       {/* Видео без аудиодорожки: скачать со звуком невозможно */}
       {!audioOnly &&
-        probe.status === "ready" &&
-        probe.data.hasVideo &&
-        !probe.data.hasAudio && (
+        videoProbe &&
+        videoProbe.hasVideo &&
+        !videoProbe.hasAudio && (
           <p className="text-warn text-sm">{m.form.noAudioTrack}</p>
         )}
 
@@ -499,9 +669,20 @@ export default function DownloadForm({
         />
       )}
 
+      {/* Большой плейлист: предупреждаем о числе задач заранее */}
+      {playlistActive && selectedCount > 100 && (
+        <p className="text-warn text-sm">
+          {m.playlist.largeWarning(selectedCount)}
+        </p>
+      )}
+
       {/* Кнопка скачивания: визуально заблокирована до готовности probe, но кликабельна (Toast с объяснением) */}
       <Button type="submit" loading={submitting} blocked={controlsDisabled}>
-        {m.form.submit}
+        {playlistActive
+          ? audioOnly
+            ? m.playlist.submitAudio(selectedCount)
+            : m.playlist.submitVideo(selectedCount)
+          : m.form.submit}
       </Button>
 
       <Toast message={toast} onClose={hideToast} />

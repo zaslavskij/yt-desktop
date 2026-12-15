@@ -6,6 +6,8 @@
 import { AUDIO_QUALITIES } from "../../shared/types";
 import type {
   AudioQuality,
+  PlaylistEntry,
+  PlaylistProbeResult,
   ProbeResult,
   VideoOption,
   VideoQuality,
@@ -38,6 +40,27 @@ type RawInfo = {
   thumbnail?: string | null;
   thumbnails?: RawThumbnail[] | null;
   formats?: RawFormat[] | null;
+};
+
+/** Flat-элемент плейлиста (yt-dlp --flat-playlist: без резолва форматов). */
+type RawFlatEntry = {
+  id?: string | null;
+  url?: string | null;
+  webpage_url?: string | null;
+  ie_key?: string | null;
+  title?: string | null;
+  duration?: number | null;
+  thumbnail?: string | null;
+  thumbnails?: RawThumbnail[] | null;
+};
+
+/** JSON пробы плейлиста (yt-dlp -J --flat-playlist). */
+type RawPlaylistInfo = {
+  _type?: string | null;
+  title?: string | null;
+  thumbnail?: string | null;
+  thumbnails?: RawThumbnail[] | null;
+  entries?: (RawFlatEntry | null)[] | null;
 };
 
 /** Аргументы --js-runtimes для yt-dlp (единое место конструирования). */
@@ -287,6 +310,106 @@ export function summarizeFormats(info: unknown): ProbeResult {
       typeof raw.thumbnail === "string" && raw.thumbnail.length > 0
         ? raw.thumbnail
         : null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Плейлисты: распознавание и разбор flat-пробы                       */
+/* ------------------------------------------------------------------ */
+
+/** URL «похож на плейлист»: list=, /playlist, каналы (uploads как плейлист). */
+const PLAYLIST_URL_RE =
+  /[?&]list=|\/playlist(\/|$|\?)|\/channel\/|\/@|\/user\//;
+
+export function looksLikePlaylistUrl(url: string): boolean {
+  return PLAYLIST_URL_RE.test(url);
+}
+
+/**
+ * Извлекает id одиночного видео из ссылки (watch?v=…, youtu.be/…, shorts/…).
+ * null — ссылка не ведёт на конкретное видео (например, /playlist?list=…).
+ */
+export function extractSingleVideoId(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^www\./, "");
+  if (host === "youtu.be") {
+    const id = u.pathname.split("/").filter(Boolean)[0];
+    return id || null;
+  }
+  if (!/(^|\.)youtube(-nocookie)?\.com$/.test(host)) return null;
+  const v = u.searchParams.get("v");
+  if (v) return v;
+  const m = /^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]+)/.exec(u.pathname);
+  return m ? m[1] : null;
+}
+
+/** URL элемента плейлиста: webpage_url → url → сборка YouTube по id. */
+function flatEntryUrl(e: RawFlatEntry): string | null {
+  if (typeof e.webpage_url === "string" && /^https?:\/\//.test(e.webpage_url))
+    return e.webpage_url;
+  if (typeof e.url === "string" && /^https?:\/\//.test(e.url)) return e.url;
+  const id = typeof e.id === "string" ? e.id : "";
+  const ie = typeof e.ie_key === "string" ? e.ie_key.toLowerCase() : "";
+  if (id && (ie.includes("youtube") || /^[A-Za-z0-9_-]{11}$/.test(id))) {
+    return `https://www.youtube.com/watch?v=${id}`;
+  }
+  return null;
+}
+
+/**
+ * Разбирает JSON flat-пробы плейлиста (yt-dlp -J --flat-playlist).
+ * Возвращает null, если это не плейлист (нет entries) — вызывающий
+ * падает на обычную пробу одиночного видео.
+ */
+export function summarizePlaylist(
+  info: unknown,
+  sourceUrl: string,
+): PlaylistProbeResult | null {
+  const raw = (info ?? {}) as RawPlaylistInfo;
+  if (!Array.isArray(raw.entries)) return null;
+
+  const entries: PlaylistEntry[] = [];
+  const seen = new Set<string>();
+  for (const e of raw.entries) {
+    if (!e) continue;
+    const url = flatEntryUrl(e);
+    if (!url) continue;
+    const id = typeof e.id === "string" && e.id ? e.id : url;
+    if (seen.has(id)) continue; // в плейлистах YouTube бывают повторы
+    seen.add(id);
+    entries.push({
+      id,
+      url,
+      title: typeof e.title === "string" && e.title ? e.title : "—",
+      duration:
+        typeof e.duration === "number" && e.duration > 0 ? e.duration : null,
+      thumbnailUrl:
+        pickPreviewThumbnail(e.thumbnails) ??
+        (typeof e.thumbnail === "string" && e.thumbnail ? e.thumbnail : null),
+    });
+  }
+
+  const durations = entries
+    .map((e) => e.duration)
+    .filter((d): d is number => d !== null);
+
+  return {
+    kind: "playlist",
+    title: typeof raw.title === "string" && raw.title ? raw.title : "",
+    entries,
+    totalDuration:
+      durations.length > 0 ? durations.reduce((sum, d) => sum + d, 0) : null,
+    thumbnailUrl:
+      pickPreviewThumbnail(raw.thumbnails) ??
+      (typeof raw.thumbnail === "string" && raw.thumbnail
+        ? raw.thumbnail
+        : (entries[0]?.thumbnailUrl ?? null)),
+    hasSingleVideo: extractSingleVideoId(sourceUrl) !== null,
   };
 }
 

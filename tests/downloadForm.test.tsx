@@ -13,7 +13,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import DownloadForm from "@/components/DownloadForm";
-import type { AppSettings, ProbeResult } from "@shared/types";
+import type {
+  AppSettings,
+  MediaProbe,
+  PlaylistProbeResult,
+  VideoProbeResult,
+} from "@shared/types";
 
 const { probeMock, settingsGetMock, openPrivacyMock, openHelpMock } =
   vi.hoisted(() => ({
@@ -25,7 +30,9 @@ const { probeMock, settingsGetMock, openPrivacyMock, openHelpMock } =
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
-    jobs: { probe: (url: string) => probeMock(url) },
+    jobs: {
+      probe: (url: string, forceVideo?: boolean) => probeMock(url, forceVideo),
+    },
     settings: {
       get: () => settingsGetMock(),
       set: vi.fn(),
@@ -49,8 +56,9 @@ const SETTINGS: AppSettings = {
 };
 
 /** Стандартная проба: видео + аудио, три уровня качества. */
-function videoProbe(over: Partial<ProbeResult> = {}): ProbeResult {
+function videoProbe(over: Partial<VideoProbeResult> = {}): VideoProbeResult {
   return {
+    kind: "video",
     title: "Тестовое видео",
     duration: 337,
     hasVideo: true,
@@ -68,10 +76,47 @@ function videoProbe(over: Partial<ProbeResult> = {}): ProbeResult {
   };
 }
 
+/** Проба плейлиста: три ролика (у третьего нет длительности). */
+function playlistProbe(
+  over: Partial<PlaylistProbeResult> = {},
+): PlaylistProbeResult {
+  return {
+    kind: "playlist",
+    title: "Мой плейлист",
+    entries: [
+      {
+        id: "fake0000001",
+        url: "https://www.youtube.com/watch?v=fake0000001",
+        title: "Ролик 1",
+        duration: 100,
+        thumbnailUrl: null,
+      },
+      {
+        id: "fake0000002",
+        url: "https://www.youtube.com/watch?v=fake0000002",
+        title: "Ролик 2",
+        duration: 200,
+        thumbnailUrl: null,
+      },
+      {
+        id: "fake0000003",
+        url: "https://www.youtube.com/watch?v=fake0000003",
+        title: "Ролик 3",
+        duration: null,
+        thumbnailUrl: null,
+      },
+    ],
+    totalDuration: 300,
+    thumbnailUrl: null,
+    hasSingleVideo: false,
+    ...over,
+  };
+}
+
 /** Рендерит форму, вводит URL и запускает пробу. */
-async function probeWith(result: ProbeResult) {
+async function probeWith(result: MediaProbe) {
   probeMock.mockResolvedValue(result);
-  render(<DownloadForm onSubmit={vi.fn()} />);
+  render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
   // Ждём применения языка из настроек (до загрузки — язык из navigator)
   fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
     target: { value: "https://youtube.com/watch?v=test" },
@@ -110,7 +155,7 @@ describe("DownloadForm", () => {
 
   it("ошибка пробы: показывается сообщение об ошибке", async () => {
     probeMock.mockRejectedValue(new Error("probe_failed: Недоступно"));
-    render(<DownloadForm onSubmit={vi.fn()} />);
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
       target: { value: "https://youtube.com/watch?v=test" },
     });
@@ -124,7 +169,7 @@ describe("DownloadForm", () => {
     probeMock.mockRejectedValue(
       new Error("cookies_failed: Не удалось прочитать cookies"),
     );
-    render(<DownloadForm onSubmit={vi.fn()} />);
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
       target: { value: "https://youtube.com/watch?v=test" },
     });
@@ -174,7 +219,7 @@ describe("DownloadForm", () => {
   it("английский язык: строки формы переводятся по настройке language", async () => {
     settingsGetMock.mockResolvedValue({ ...SETTINGS, language: "en" });
     probeMock.mockResolvedValue(videoProbe());
-    render(<DownloadForm onSubmit={vi.fn()} />);
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
     // до загрузки настроек форма может быть на языке navigator — ждём «en»
     fireEvent.change(await screen.findByLabelText("Video URL"), {
       target: { value: "https://youtube.com/watch?v=test" },
@@ -187,7 +232,7 @@ describe("DownloadForm", () => {
   });
 
   it("невалидная ссылка: inline-ошибка вместо молчания", async () => {
-    render(<DownloadForm onSubmit={vi.fn()} />);
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
       target: { value: "не ссылка" },
     });
@@ -200,7 +245,7 @@ describe("DownloadForm", () => {
 
   it("вставка ссылки запускает пробу автоматически", async () => {
     probeMock.mockResolvedValue(videoProbe());
-    render(<DownloadForm onSubmit={vi.fn()} />);
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
     const input = await screen.findByLabelText("Ссылка на видео");
     fireEvent.paste(input, {
       clipboardData: {
@@ -211,12 +256,17 @@ describe("DownloadForm", () => {
       target: { value: "https://youtube.com/watch?v=test" },
     });
     expect(await screen.findByText("Тестовое видео")).toBeTruthy();
-    expect(probeMock).toHaveBeenCalledWith("https://youtube.com/watch?v=test");
+    expect(probeMock).toHaveBeenCalledWith(
+      "https://youtube.com/watch?v=test",
+      false,
+    );
   });
 
   it("drag & drop ссылки заполняет поле и запускает пробу", async () => {
     probeMock.mockResolvedValue(videoProbe());
-    const { container } = render(<DownloadForm onSubmit={vi.fn()} />);
+    const { container } = render(
+      <DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />,
+    );
     const input = await screen.findByLabelText("Ссылка на видео");
     const form = container.querySelector("form");
     fireEvent.drop(form!, {
@@ -233,7 +283,7 @@ describe("DownloadForm", () => {
 
   it("«Скачать» до пробы запускает пробу, после — тост о постановке", async () => {
     probeMock.mockResolvedValue(videoProbe());
-    render(<DownloadForm onSubmit={vi.fn()} />);
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
       target: { value: "https://youtube.com/watch?v=test" },
     });
@@ -254,5 +304,88 @@ describe("DownloadForm", () => {
     await waitFor(() =>
       expect(audioTab.getAttribute("aria-checked")).toBe("true"),
     );
+  });
+
+  it("плейлист: состав с чекбоксами и кнопка с числом выбранных", async () => {
+    await probeWith(playlistProbe());
+    expect(await screen.findByText("Ролик 1")).toBeTruthy();
+    expect(screen.getByText("Ролик 2")).toBeTruthy();
+    expect(screen.getByText("Ролик 3")).toBeTruthy();
+    expect(screen.getByText("Выбрано 3 из 3")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Скачать 3 видео" }),
+    ).toBeTruthy();
+
+    // снимаем чекбокс с первого ролика — счётчик уменьшается
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ролик 1/ }));
+    expect(screen.getByText("Выбрано 2 из 3")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Скачать 2 видео" }),
+    ).toBeTruthy();
+  });
+
+  it("плейлист: submit вызывает onSubmitMany с выбранными элементами", async () => {
+    const onSubmitMany = vi.fn();
+    probeMock.mockResolvedValue(playlistProbe());
+    render(<DownloadForm onSubmit={vi.fn()} onSubmitMany={onSubmitMany} />);
+    fireEvent.change(await screen.findByLabelText("Ссылка на видео"), {
+      target: { value: "https://youtube.com/playlist?list=PL1" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Получить метаданные" }),
+    );
+    await screen.findByText("Ролик 1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ролик 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Скачать 2 видео" }));
+
+    await waitFor(() => expect(onSubmitMany).toHaveBeenCalledTimes(1));
+    expect(onSubmitMany).toHaveBeenCalledWith({
+      playlistTitle: "Мой плейлист",
+      entries: [
+        {
+          url: "https://www.youtube.com/watch?v=fake0000001",
+          title: "Ролик 1",
+          duration: 100,
+        },
+        {
+          url: "https://www.youtube.com/watch?v=fake0000003",
+          title: "Ролик 3",
+          duration: null,
+        },
+      ],
+      audioOnly: false,
+      videoQuality: "max",
+      videoHeight: null,
+      audioQuality: "high",
+    });
+    expect(await screen.findByText("Добавлено задач: 2")).toBeTruthy();
+  });
+
+  it("watch?v=…&list=…: переключатель «Это видео / Весь плейлист»", async () => {
+    await probeWith(playlistProbe({ hasSingleVideo: true }));
+    await screen.findByText("Ролик 1");
+    expect(screen.getByRole("radio", { name: "Это видео" })).toBeTruthy();
+
+    // «Это видео» → повторная проба с forceVideo, форма переключается на видео
+    probeMock.mockResolvedValue(videoProbe());
+    fireEvent.click(screen.getByRole("radio", { name: "Это видео" }));
+    await waitFor(() =>
+      expect(probeMock).toHaveBeenLastCalledWith(
+        "https://youtube.com/watch?v=test",
+        true,
+      ),
+    );
+    expect(await screen.findByText("Тестовое видео")).toBeTruthy();
+
+    // «Весь плейлист» → обратно к составу
+    probeMock.mockResolvedValue(playlistProbe({ hasSingleVideo: true }));
+    fireEvent.click(screen.getByRole("radio", { name: "Весь плейлист" }));
+    await waitFor(() =>
+      expect(probeMock).toHaveBeenLastCalledWith(
+        "https://youtube.com/watch?v=test",
+        false,
+      ),
+    );
+    expect(await screen.findByText("Ролик 1")).toBeTruthy();
   });
 });

@@ -9,10 +9,11 @@ import os from "os";
 import path from "path";
 import {
   createJob,
+  createJobs,
   listJobs,
   cancelJob,
   deleteJob,
-  probeUrl,
+  probeMedia,
   initWorker,
   createWorker,
 } from "../src/main/downloader/worker";
@@ -85,9 +86,11 @@ beforeEach(() => {
   }
 });
 
-describe("probeUrl", () => {
-  it("возвращает ProbeResult с уровнями max/medium/min", async () => {
-    const result = await probeUrl("https://example.com/watch?v=test");
+describe("probeMedia", () => {
+  it("возвращает видео с уровнями max/medium/min", async () => {
+    const result = await probeMedia("https://example.com/watch?v=test");
+    expect(result.kind).toBe("video");
+    if (result.kind !== "video") throw new Error("ожидалась проба видео");
     expect(result.title).toBe("Fake Video");
     expect(result.duration).toBe(337);
     expect(result.hasVideo).toBe(true);
@@ -108,14 +111,14 @@ describe("probeUrl", () => {
 
   it("ошибка yt-dlp → reject с хвостом stderr", async () => {
     process.env.FAKE_YTDLP_MODE = "probe-fail";
-    await expect(probeUrl("https://example.com/x")).rejects.toThrow(
+    await expect(probeMedia("https://example.com/x")).rejects.toThrow(
       /yt-dlp -J завершился с кодом 1/,
     );
   });
 
   it("битый JSON → reject «Не удалось разобрать метаданные»", async () => {
     process.env.FAKE_YTDLP_MODE = "probe-broken";
-    await expect(probeUrl("https://example.com/x")).rejects.toThrow(
+    await expect(probeMedia("https://example.com/x")).rejects.toThrow(
       /Не удалось разобрать метаданные/,
     );
   });
@@ -259,7 +262,7 @@ describe("cookies и классификация ошибок YouTube", () => {
       cookiesFromBrowser: () => "chrome",
     });
     const job = w.createJob(makeInput());
-    await w.probeUrl("https://example.com/watch?v=test");
+    await w.probeMedia("https://example.com/watch?v=test");
     await waitUntil(
       () => w.listJobs().find((j) => j.id === job.id)?.status === "done",
       "задача завершилась",
@@ -285,7 +288,7 @@ describe("cookies и классификация ошибок YouTube", () => {
       cookiesFile: () => "/tmp/cookies.txt",
     });
     const job = w.createJob(makeInput());
-    await w.probeUrl("https://example.com/watch?v=test");
+    await w.probeMedia("https://example.com/watch?v=test");
     await waitUntil(
       () => w.listJobs().find((j) => j.id === job.id)?.status === "done",
       "задача завершилась",
@@ -308,7 +311,7 @@ describe("cookies и классификация ошибок YouTube", () => {
     fs.writeFileSync(logFile, "");
     const w = createWorker({ downloadsDir: () => tmpDir });
     const job = w.createJob(makeInput());
-    await w.probeUrl("https://example.com/watch?v=test");
+    await w.probeMedia("https://example.com/watch?v=test");
     await waitUntil(
       () => w.listJobs().find((j) => j.id === job.id)?.status === "done",
       "задача завершилась",
@@ -370,7 +373,7 @@ describe("cookies и классификация ошибок YouTube", () => {
 
   it("probe: botcheck → ошибка auth_required с подсказкой", async () => {
     process.env.FAKE_YTDLP_MODE = "botcheck";
-    await expect(probeUrl("https://example.com/x")).rejects.toThrow(
+    await expect(probeMedia("https://example.com/x")).rejects.toThrow(
       /требует подтвердить/,
     );
   });
@@ -433,6 +436,7 @@ describe("персист истории задач (worker)", () => {
       url: "https://example.com/watch?v=test",
       status,
       title: null,
+      playlist: null,
       progress: status === "processing" ? 42 : 0,
       speed: status === "processing" ? "1,2MiB/s" : null,
       audioOnly: false,
@@ -515,5 +519,140 @@ describe("персист истории задач (worker)", () => {
     expect(restored.error).toBe("file_missing");
 
     fs.rmSync(jobsFile, { force: true });
+  });
+});
+
+describe("плейлисты: probeMedia и createJobs", () => {
+  it("ссылка на плейлист → PlaylistProbeResult с отфильтрованным составом", async () => {
+    process.env.FAKE_YTDLP_MODE = "playlist";
+    const result = await probeMedia("https://example.com/playlist?list=PL1");
+    expect(result.kind).toBe("playlist");
+    if (result.kind !== "playlist") throw new Error("ожидался плейлист");
+    expect(result.title).toBe("Fake Playlist");
+    // дубль id и запись без URL отфильтрованы
+    expect(result.entries.map((e) => e.title)).toEqual([
+      "Fake Video 1",
+      "Fake Video 2",
+    ]);
+    expect(result.entries[0].url).toBe(
+      "https://www.youtube.com/watch?v=fake0000001",
+    );
+    expect(result.totalDuration).toBe(300);
+    expect(result.hasSingleVideo).toBe(false);
+  });
+
+  it("watch?v=…&list=… → плейлист с hasSingleVideo", async () => {
+    process.env.FAKE_YTDLP_MODE = "playlist";
+    const result = await probeMedia(
+      "https://www.youtube.com/watch?v=fake0000001&list=PL1",
+    );
+    expect(result.kind).toBe("playlist");
+    if (result.kind !== "playlist") throw new Error("ожидался плейлист");
+    expect(result.hasSingleVideo).toBe(true);
+  });
+
+  it("forceVideo → одиночное видео даже для ссылки с list=", async () => {
+    process.env.FAKE_YTDLP_MODE = "playlist";
+    const result = await probeMedia(
+      "https://www.youtube.com/watch?v=fake0000001&list=PL1",
+      { forceVideo: true },
+    );
+    expect(result.kind).toBe("video");
+  });
+
+  it("flat-проба вернула видео → обычная проба видео", async () => {
+    process.env.FAKE_YTDLP_MODE = "playlist-video";
+    const result = await probeMedia("https://example.com/playlist?list=PL1");
+    expect(result.kind).toBe("video");
+    if (result.kind !== "video") throw new Error("ожидалась проба видео");
+    expect(result.title).toBe("Fake Video");
+  });
+
+  it("createJobs: группа, порядок, дедуп; фаза названия пропускается; файлы в подпапке", async () => {
+    process.env.FAKE_YTDLP_MODE = "ok";
+    process.env.FAKE_YTDLP_LOG = logFile;
+    fs.writeFileSync(logFile, "");
+
+    const jobs = createJobs({
+      playlistTitle: "Мой плейлист",
+      entries: [
+        { url: "https://example.com/v1", title: "Ролик 1", duration: 10 },
+        { url: "https://example.com/v2", title: "Ролик 2", duration: 20 },
+        { url: "https://example.com/v1", title: "Дубль", duration: 10 },
+      ],
+      audioOnly: false,
+      videoQuality: "max",
+      videoHeight: null,
+      audioQuality: "high",
+    });
+
+    // дубль URL не создаёт третью задачу; total — по созданным
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0].playlist).toEqual({
+      id: jobs[0].playlist!.id,
+      title: "Мой плейлист",
+      index: 1,
+      total: 2,
+    });
+    expect(jobs[1].playlist!.index).toBe(2);
+    expect(jobs[1].playlist!.id).toBe(jobs[0].playlist!.id);
+    expect(jobs[0].title).toBe("Ролик 1");
+
+    await waitUntil(
+      () => jobs.every((j) => jobById(j.id)?.status === "done"),
+      "задачи плейлиста завершились",
+    );
+
+    // фаза заголовка пропущена — только запуски загрузки
+    const titlePhases = fs
+      .readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter((l) => l.startsWith("title:"));
+    expect(titlePhases).toHaveLength(0);
+
+    // файлы: «Мой плейлист/01 - Ролик 1.mp4», «Мой плейлист/02 - Ролик 2.mp4»
+    const done0 = jobById(jobs[0].id)!;
+    expect(done0.filePath).toBe(
+      path.join(tmpDir, "Мой плейлист", "01 - Ролик 1.mp4"),
+    );
+    expect(fs.existsSync(done0.filePath!)).toBe(true);
+    const done1 = jobById(jobs[1].id)!;
+    expect(done1.filePath).toBe(
+      path.join(tmpDir, "Мой плейлист", "02 - Ролик 2.mp4"),
+    );
+
+    deleteJob(jobs[0].id);
+    deleteJob(jobs[1].id);
+  });
+
+  it("groupFinished: одно событие после завершения всех задач группы", async () => {
+    process.env.FAKE_YTDLP_MODE = "ok";
+    const { jobEvents } = await import("../src/main/downloader/events");
+    const summaries: Array<{ done: number; total: number }> = [];
+    const onGroup = (s: { done: number; total: number }) => summaries.push(s);
+    jobEvents.on("groupFinished", onGroup);
+
+    const jobs = createJobs({
+      playlistTitle: "Группа",
+      entries: [
+        { url: "https://example.com/g1", title: "G1", duration: null },
+        { url: "https://example.com/g2", title: "G2", duration: null },
+      ],
+      audioOnly: false,
+      videoQuality: "max",
+      videoHeight: null,
+      audioQuality: "high",
+    });
+    await waitUntil(
+      () => jobs.every((j) => jobById(j.id)?.status === "done"),
+      "задачи группы завершились",
+    );
+    jobEvents.off("groupFinished", onGroup);
+
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]).toMatchObject({ done: 2, total: 2 });
+
+    deleteJob(jobs[0].id);
+    deleteJob(jobs[1].id);
   });
 });

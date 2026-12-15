@@ -18,6 +18,7 @@ function makeJob(over: Partial<Job> = {}): Job {
     url: "https://example.com/watch?v=test",
     status: "pending",
     title: null,
+    playlist: null,
     progress: 0,
     speed: null,
     audioOnly: false,
@@ -95,5 +96,14 @@ describe("jobStorage", () => {
     );
     const jobs = createFileJobStorage(filePath).load();
     expect(jobs.map((j) => j.videoQuality)).toEqual(["max", "medium", "min"]);
+  });
+
+  it("легаси-запись без playlist читается как одиночная задача", () => {
+    const legacy: Record<string, unknown> = { ...makeJob() };
+    delete legacy.playlist;
+    fs.writeFileSync(filePath, JSON.stringify({ version: 1, jobs: [legacy] }));
+    const jobs = createFileJobStorage(filePath).load();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].playlist).toBe(null);
   });
 });
