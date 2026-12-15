@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/zaslavskij/yt-desktop/compare/v0.9.0...v0.10.0) (2026-12-15)
+
+
+### Features
+
+* плейлисты — разбор состава, выбор роликов, группы в очереди, файлы по ролям, сводные уведомления ([#20](https://github.com/zaslavskij/yt-desktop/issues/20)) ([45c4052](https://github.com/zaslavskij/yt-desktop/commit/45c4052984a918871722951230d9771601b0c3fe))
+
 ## [0.9.0](https://github.com/zaslavskij/yt-desktop/compare/v0.8.1...v0.9.0) (2026-12-14)
 
 
