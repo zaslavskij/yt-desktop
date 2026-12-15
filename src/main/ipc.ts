@@ -6,10 +6,11 @@ import { app, ipcMain, dialog, shell, BrowserWindow } from "electron";
 import { z } from "zod";
 import {
   createJob,
+  createJobs,
   listJobs,
   cancelJob,
   deleteJob,
-  probeUrl,
+  probeMedia,
 } from "./downloader/worker";
 import { jobEvents } from "./downloader/events";
 import { cookiesAccessStatus } from "./downloader/browserAccess";
@@ -19,6 +20,7 @@ import type { Language } from "../shared/types";
 import {
   IpcError,
   createJobSchema,
+  createJobsSchema,
   probeSchema,
   cookiesCheckSchema,
   settingsPatchSchema,
@@ -91,6 +93,11 @@ export function registerIpc(): void {
     return createJob(input);
   });
 
+  safeHandle("jobs:createMany", (_event, data) => {
+    const input = createJobsSchema.parse(data);
+    return createJobs(input);
+  });
+
   safeHandle("jobs:list", () => listJobs());
 
   safeHandle("jobs:cancel", (_event, data) => {
@@ -104,8 +111,8 @@ export function registerIpc(): void {
   });
 
   safeHandle("jobs:probe", async (_event, data) => {
-    const { url } = probeSchema.parse(data);
-    return probeUrl(url);
+    const { url, forceVideo } = probeSchema.parse(data);
+    return probeMedia(url, { forceVideo });
   });
 
   /* ---------- files ---------- */

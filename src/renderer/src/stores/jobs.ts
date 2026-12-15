@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CreateJobInput, Job } from "@shared/types";
+import type { CreateJobInput, CreateJobsInput, Job } from "@shared/types";
 import { ipc } from "@/lib/ipc";
 
 type JobsState = {
@@ -7,6 +7,8 @@ type JobsState = {
   loading: boolean;
   fetchJobs: () => Promise<void>;
   addJob: (input: CreateJobInput) => Promise<void>;
+  /** Разворачивает плейлист в N задач (jobs:createMany). */
+  addJobs: (input: CreateJobsInput) => Promise<Job[]>;
   cancelJob: (id: string) => Promise<void>;
   deleteJob: (id: string) => Promise<void>;
   updateJob: (job: Job) => void;
@@ -30,6 +32,12 @@ export const useJobsStore = create<JobsState>((set, get) => ({
   addJob: async (input) => {
     const job = await ipc.jobs.create(input);
     get().updateJob(job);
+  },
+
+  addJobs: async (input) => {
+    const created = await ipc.jobs.createMany(input);
+    for (const job of created) get().updateJob(job);
+    return created;
   },
 
   cancelJob: async (id) => {

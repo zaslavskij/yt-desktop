@@ -44,8 +44,16 @@ export function JobRow({
 
   return (
     <tr className="hover:bg-surface-2 transition-colors">
-      <td className="max-w-xs px-4 py-3">
+      <td className={`max-w-xs px-4 py-3 ${job.playlist ? "pl-10" : ""}`}>
         <div className="flex items-center gap-2">
+          {job.playlist && (
+            <span
+              className="text-ink-4 shrink-0 text-xs tabular-nums"
+              title={m.playlist.indexBadge(job.playlist.index)}
+            >
+              {String(job.playlist.index).padStart(2, "0")}
+            </span>
+          )}
           <p
             className="text-ink selectable truncate font-medium"
             title={job.title ?? job.id}
@@ -134,7 +142,8 @@ export function JobRow({
       </td>
 
       <td className="text-ink-3 px-4 py-3 whitespace-nowrap">
-        {formatDate(job.createdAt, m)}
+        {/* Для задач плейлиста дата — в шапке группы, не дублируем */}
+        {job.playlist ? "—" : formatDate(job.createdAt, m)}
       </td>
       <td className="text-ink-3 px-4 py-3 whitespace-nowrap">
         {job.status === "done" ? formatBytes(job.fileSize, m) : "—"}

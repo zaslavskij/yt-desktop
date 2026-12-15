@@ -107,6 +107,48 @@ describe("renameDownloadedFile", () => {
     fs.rmSync(dir, { recursive: true });
   });
 
+  it("плейлист: подпапка + префикс индекса «03 - »", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-test-"));
+    fs.writeFileSync(path.join(dir, "job-1.mp4"), "data");
+
+    const result = renameDownloadedFile(dir, "job-1.mp4", "Заголовок", {
+      indexPrefix: 3,
+      subfolder: "Мой плейлист",
+    });
+
+    expect(result).toBe(path.join(dir, "Мой плейлист", "03 - Заголовок.mp4"));
+    expect(fs.existsSync(result)).toBe(true);
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  it("плейлист: коллизия внутри подпапки получает суффикс, санитизация имени", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-test-"));
+    fs.mkdirSync(path.join(dir, "a_b"));
+    fs.writeFileSync(path.join(dir, "a_b", "01 - Video.mp4"), "1");
+    fs.writeFileSync(path.join(dir, "job-1.mp4"), "2");
+
+    const result = renameDownloadedFile(dir, "job-1.mp4", "Video", {
+      indexPrefix: 1,
+      subfolder: "a/b",
+    });
+
+    expect(result).toBe(path.join(dir, "a_b", "01 - Video (2).mp4"));
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  it("без indexPrefix/subfolder — обычное имя в корне (легаси-поведение)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yt-test-"));
+    fs.writeFileSync(path.join(dir, "job-1.mp4"), "data");
+
+    const result = renameDownloadedFile(dir, "job-1.mp4", "Video", {
+      indexPrefix: null,
+      subfolder: null,
+    });
+
+    expect(result).toBe(path.join(dir, "Video.mp4"));
+    fs.rmSync(dir, { recursive: true });
+  });
+
   it("не падает, если файла нет — возвращает исходный путь", () => {
     const result = renameDownloadedFile(
       "/nonexistent/dir",

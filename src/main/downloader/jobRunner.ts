@@ -123,36 +123,40 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
       store.update(jobId, { status: "processing" });
       log(jobId, `processing url=${job.url}`);
 
-      // Фаза 1: заголовок
-      log(jobId, "fetching title…");
-      const titleRes = await runYtDlp(
-        ytdlpBin(),
-        [
-          "--print",
-          "%(title)s",
-          "--no-playlist",
-          ...jsRuntimeArgs(jsRuntimeBin()),
-          ...remoteComponentsArgs(),
-          ...cookiesArgs(deps.cookiesFromBrowser(), deps.cookiesFile()),
-          job.url,
-        ],
-        { onSpawn: (proc) => (rj.proc = proc) },
-      );
-      if (rj.cancelled) return;
-      if (titleRes.code !== 0) {
-        const tail = titleRes.stderrTail;
-        logErr(jobId, `title failed [exit ${titleRes.code}]: ${tail}`);
-        // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
-        const cls = classifyYtdlpError(tail);
-        throw new JobFailure(
-          cls ?? "title_failed",
-          cls
-            ? classifiedMessage(m, cls, tail, deps.cookiesFromBrowser())
-            : m.domain.titleFailed(titleRes.code, tail),
+      // Фаза 1: заголовок (пропускаем, если известен из пробы плейлиста —
+      // экономим запуск yt-dlp на каждый ролик)
+      let title = job.title ?? null;
+      if (!title) {
+        log(jobId, "fetching title…");
+        const titleRes = await runYtDlp(
+          ytdlpBin(),
+          [
+            "--print",
+            "%(title)s",
+            "--no-playlist",
+            ...jsRuntimeArgs(jsRuntimeBin()),
+            ...remoteComponentsArgs(),
+            ...cookiesArgs(deps.cookiesFromBrowser(), deps.cookiesFile()),
+            job.url,
+          ],
+          { onSpawn: (proc) => (rj.proc = proc) },
         );
+        if (rj.cancelled) return;
+        if (titleRes.code !== 0) {
+          const tail = titleRes.stderrTail;
+          logErr(jobId, `title failed [exit ${titleRes.code}]: ${tail}`);
+          // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
+          const cls = classifyYtdlpError(tail);
+          throw new JobFailure(
+            cls ?? "title_failed",
+            cls
+              ? classifiedMessage(m, cls, tail, deps.cookiesFromBrowser())
+              : m.domain.titleFailed(titleRes.code, tail),
+          );
+        }
+        title = titleRes.stdout.trim() || jobId;
+        store.update(jobId, { title });
       }
-      const title = titleRes.stdout.trim() || jobId;
-      store.update(jobId, { title });
 
       // Фаза 2: загрузка
       const outputTemplate = path.join(dlDir, `${jobId}.%(ext)s`);
@@ -203,9 +207,13 @@ export function createJobRunner(store: JobStore, deps: RunnerDeps): JobRunner {
       const downloadedFile = pickDownloadedFile(files);
       if (!downloadedFile)
         throw new JobFailure("file_missing", m.domain.fileMissing);
-      // Переименовываем `${jobId}.*` в имя по заголовку;
+      // Переименовываем `${jobId}.*` в имя по заголовку; для плейлиста —
+      // в подпапку с префиксом индекса («Плейлист/01 - Заголовок.mp4»).
       // fileName — фактическое имя на диске (учитывает коллизии)
-      const filePath = renameDownloadedFile(dlDir, downloadedFile, title);
+      const filePath = renameDownloadedFile(dlDir, downloadedFile, title, {
+        indexPrefix: job.playlist?.index ?? null,
+        subfolder: job.playlist?.title ?? null,
+      });
       const fileName = path.basename(filePath);
       const fileSize = fs.statSync(filePath).size;
 

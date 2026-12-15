@@ -114,6 +114,8 @@ export type Job = {
   url: string;
   status: JobStatus;
   title: string | null;
+  /** Принадлежность плейлисту; null — одиночная загрузка. */
+  playlist: PlaylistRef | null;
   progress: number;
   speed: string | null;
   audioOnly: boolean;
@@ -162,6 +164,59 @@ export type ProbeResult = {
 };
 
 /* ------------------------------------------------------------------ */
+/*  Плейлисты                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Элемент плейлиста из flat-пробы (без резолва форматов — быстро). */
+export type PlaylistEntry = {
+  id: string;
+  url: string;
+  title: string;
+  duration: number | null;
+  thumbnailUrl: string | null;
+};
+
+/** Принадлежность задачи плейлисту; null — одиночная загрузка. */
+export type PlaylistRef = {
+  id: string;
+  title: string;
+  /** 1-based позиция в плейлисте (для префикса имени файла). */
+  index: number;
+  total: number;
+};
+
+/** Проба одиночного видео (существующий ProbeResult + дискриминатор). */
+export type VideoProbeResult = ProbeResult & { kind: "video" };
+
+/** Проба плейлиста: flat-состав без форматов (оценки размера нет). */
+export type PlaylistProbeResult = {
+  kind: "playlist";
+  title: string;
+  entries: PlaylistEntry[];
+  /** Суммарная длительность (null — если у элементов нет duration). */
+  totalDuration: number | null;
+  thumbnailUrl: string | null;
+  /**
+   * Ссылка ведёт на конкретное видео внутри плейлиста
+   * (watch?v=…&list=…): можно скачать и «только это видео».
+   */
+  hasSingleVideo: boolean;
+};
+
+/** Результат пробы URL: одиночное видео или плейлист. */
+export type MediaProbe = VideoProbeResult | PlaylistProbeResult;
+
+/** Сводка по завершённому плейлисту (для группового оповещения). */
+export type PlaylistGroupSummary = {
+  playlistId: string;
+  title: string;
+  total: number;
+  done: number;
+  error: number;
+  cancelled: number;
+};
+
+/* ------------------------------------------------------------------ */
 /*  Настройки                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -192,18 +247,54 @@ export type AppSettings = {
 
 // Сообщения zod-схем — стабильные ключи («invalid_url», «empty_path»):
 // переводятся в ipc.ts (safeHandle) по текущему языку через каталог i18n.
+/** Ссылка задачи на плейлист (для group-логики и именования файлов). */
+export const playlistRefSchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  index: z.number().int().positive(),
+  total: z.number().int().positive(),
+});
+
 export const createJobSchema = z.object({
   url: z.string().url("invalid_url"),
   audioOnly: z.boolean().default(false),
   videoQuality: videoQualitySchema.default("max"),
   videoHeight: z.number().int().positive().nullable().default(null),
   audioQuality: z.enum(AUDIO_QUALITIES).default("high"),
+  /** Заголовок из пробы: позволяет пропустить фазу получения названия. */
+  title: z.string().min(1).nullish(),
+  /** Принадлежность плейлисту (создание из плейлиста / повтор задачи). */
+  playlist: playlistRefSchema.nullish(),
 });
 
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 
+/** Элемент плейлиста при создании задач (createJobsSchema). */
+export const playlistEntrySchema = z.object({
+  url: z.string().url("invalid_url"),
+  title: z.string().min(1).nullish(),
+  duration: z.number().nullish(),
+});
+
+/**
+ * Создание задач из плейлиста: N одиночных задач с общим playlist.id.
+ * Каждая задача качается обычным путём (один URL = один файл).
+ */
+export const createJobsSchema = z.object({
+  playlistTitle: z.string().min(1, "empty_title"),
+  entries: z.array(playlistEntrySchema).min(1).max(500),
+  audioOnly: z.boolean().default(false),
+  videoQuality: videoQualitySchema.default("max"),
+  videoHeight: z.number().int().positive().nullable().default(null),
+  audioQuality: z.enum(AUDIO_QUALITIES).default("high"),
+});
+
+export type CreateJobsInput = z.infer<typeof createJobsSchema>;
+
 export const probeSchema = z.object({
   url: z.string().url("invalid_url"),
+  /** true — принудительно пробовать как одиночное видео (для watch?v=…&list=…). */
+  forceVideo: z.boolean().default(false),
 });
 
 /** Preflight-проверка доступа к cookies-данным браузера (cookies:check). */
@@ -241,6 +332,8 @@ export const jobSchema = z.object({
   url: z.string().min(1),
   status: z.enum(JOB_STATUSES),
   title: z.string().nullable(),
+  /** Легаси-записи без поля читаются как одиночные задачи. */
+  playlist: playlistRefSchema.nullable().default(null),
   progress: z.number(),
   speed: z.string().nullable(),
   audioOnly: z.boolean(),
@@ -272,10 +365,14 @@ export const jobsFileSchema = z.object({
 export type IpcChannels = {
   /* jobs */
   "jobs:create": { input: CreateJobInput; output: Job };
+  "jobs:createMany": { input: CreateJobsInput; output: Job[] };
   "jobs:list": { input: void; output: Job[] };
   "jobs:cancel": { input: { id: string }; output: void };
   "jobs:delete": { input: { id: string }; output: void };
-  "jobs:probe": { input: { url: string }; output: ProbeResult };
+  "jobs:probe": {
+    input: { url: string; forceVideo?: boolean };
+    output: MediaProbe;
+  };
 
   /* files */
   "files:pickDir": { input: void; output: string | null };

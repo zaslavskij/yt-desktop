@@ -33,10 +33,13 @@ const api = {
   jobs: {
     create: (input: IpcChannels["jobs:create"]["input"]) =>
       invoke("jobs:create", input),
+    createMany: (input: IpcChannels["jobs:createMany"]["input"]) =>
+      invoke("jobs:createMany", input),
     list: () => invoke("jobs:list"),
     cancel: (id: string) => invoke("jobs:cancel", { id }),
     delete: (id: string) => invoke("jobs:delete", { id }),
-    probe: (url: string) => invoke("jobs:probe", { url }),
+    probe: (url: string, forceVideo?: boolean) =>
+      invoke("jobs:probe", { url, forceVideo }),
     onUpdated: (cb: (job: IpcEvents["jobs:updated"]) => void) =>
       on("jobs:updated", cb),
     onDeleted: (cb: (id: IpcEvents["jobs:deleted"]) => void) =>

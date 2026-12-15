@@ -69,9 +69,11 @@ export function CookiesSelect() {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      {/* Подпись + иконка тултипа с описанием cookies */}
+      {/* Подпись + иконка тултипа с описанием cookies.
+          h-5 — та же высота строки подписи, что и в ThemeToggle/LanguageSelect:
+          контролы колонок панели делят общий верхний край */}
       <div
-        className="relative flex items-center gap-1"
+        className="relative flex h-5 items-center gap-1"
         onMouseEnter={() => setTipOpen(true)}
         onMouseLeave={() => setTipOpen(false)}
       >

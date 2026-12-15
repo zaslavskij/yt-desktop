@@ -11,15 +11,22 @@ import { createJobRunner, type RunnerDeps } from "./jobRunner";
 import {
   cookiesArgs,
   jsRuntimeArgs,
+  looksLikePlaylistUrl,
   remoteComponentsArgs,
   summarizeFormats,
+  summarizePlaylist,
 } from "./formats";
 import { classifyYtdlpError, classifiedMessage } from "./ytdlpErrors";
 import { runYtDlp } from "./ytDlp";
 import { ytdlpBin, jsRuntimeBin } from "../paths";
 import { IpcError } from "../../shared/types";
 import { messages } from "../../shared/i18n";
-import type { CreateJobInput, Job, ProbeResult } from "../../shared/types";
+import type {
+  CreateJobInput,
+  CreateJobsInput,
+  Job,
+  MediaProbe,
+} from "../../shared/types";
 
 export type WorkerDeps = RunnerDeps & {
   /** Хранилище истории задач (персист в jobs.json); без него — только память. */
@@ -28,11 +35,19 @@ export type WorkerDeps = RunnerDeps & {
 
 export type WorkerApi = {
   createJob: (input: CreateJobInput) => Job;
+  /** Разворачивает плейлист в N задач с общим playlist.id. */
+  createJobs: (input: CreateJobsInput) => Job[];
   listJobs: () => Job[];
   cancelJob: (id: string) => void;
   deleteJob: (id: string) => void;
-  /** Проба метаданных URL без скачивания (yt-dlp -J). */
-  probeUrl: (url: string) => Promise<ProbeResult>;
+  /**
+   * Проба метаданных URL без скачивания: плейлист (flat-состав) или
+   * одиночное видео (yt-dlp -J). forceVideo — принудительно как видео.
+   */
+  probeMedia: (
+    url: string,
+    opts?: { forceVideo?: boolean },
+  ) => Promise<MediaProbe>;
   /** Дописывает отложенную историю задач (вызывается при выходе из приложения). */
   flush: () => void;
   /** Подключает зависимости (вызывается один раз при старте приложения). */
@@ -69,53 +84,97 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
   hydrate();
   queue.schedule();
 
+  /** Запуск пробы yt-dlp с разбором JSON и классификацией ошибок. */
+  const runJsonProbe = async (args: string[]): Promise<unknown> => {
+    // Каталог сообщений на языке из настроек (шаблоны ошибок yt-dlp)
+    const m = messages(deps.language());
+    const res = await runYtDlp(ytdlpBin(), args);
+    if (res.code !== 0) {
+      // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
+      const cls = classifyYtdlpError(res.stderrTail);
+      if (cls)
+        throw new IpcError(
+          cls,
+          classifiedMessage(m, cls, res.stderrTail, deps.cookiesFromBrowser()),
+        );
+      throw new IpcError(
+        "probe_failed",
+        m.domain.probeExit(res.code, res.stderrTail),
+      );
+    }
+    try {
+      return JSON.parse(res.stdout);
+    } catch (e) {
+      throw new IpcError(
+        "probe_failed",
+        m.domain.parseMetadata((e as Error).message),
+      );
+    }
+  };
+
   return {
     createJob: (input) => {
       const job = store.create(input);
       queue.schedule();
       return job;
     },
+    createJobs: (input) => {
+      // Общий id группы: задачи связываются в плейлист в таблице загрузок.
+      // Повторы роликов (один URL) — одна задача: дедуплим до создания,
+      // чтобы index/total в группе были согласованы.
+      const playlistId = crypto.randomUUID();
+      const entries = input.entries.filter(
+        (e, i) => input.entries.findIndex((x) => x.url === e.url) === i,
+      );
+      const jobs = entries.map((entry, i) =>
+        store.create({
+          url: entry.url,
+          audioOnly: input.audioOnly,
+          videoQuality: input.videoQuality,
+          videoHeight: input.videoHeight,
+          audioQuality: input.audioQuality,
+          // Заголовок из пробы — фаза получения названия пропускается
+          title: entry.title ?? null,
+          playlist: {
+            id: playlistId,
+            title: input.playlistTitle,
+            index: i + 1,
+            total: entries.length,
+          },
+        }),
+      );
+      queue.schedule();
+      return jobs;
+    },
     listJobs: () => store.list(),
     cancelJob: runner.cancelJob,
     deleteJob: runner.deleteJob,
-    probeUrl: async (url) => {
-      // Каталог сообщений на языке из настроек (шаблоны ошибок yt-dlp)
-      const m = messages(deps.language());
-      const bin = ytdlpBin();
-      const res = await runYtDlp(bin, [
-        "-J",
-        "--no-playlist",
+    probeMedia: async (url, opts) => {
+      const commonArgs = [
         ...jsRuntimeArgs(jsRuntimeBin()),
         ...remoteComponentsArgs(),
         ...cookiesArgs(deps.cookiesFromBrowser(), deps.cookiesFile()),
+      ];
+      // Ссылка «похожа на плейлист» — быстрая flat-проба состава
+      // (один запрос, без резолва форматов каждого ролика)
+      if (!opts?.forceVideo && looksLikePlaylistUrl(url)) {
+        const raw = await runJsonProbe([
+          "-J",
+          "--flat-playlist",
+          ...commonArgs,
+          url,
+        ]);
+        const playlist = summarizePlaylist(raw, url);
+        if (playlist) return playlist;
+      }
+      // Одиночное видео (или flat-проба вернула видео) — полная проба форматов
+      const raw = await runJsonProbe([
+        "-J",
+        "--no-playlist",
+        ...commonArgs,
         url,
       ]);
-      if (res.code !== 0) {
-        // Бот-челлендж / 429 / сбой cookies — понятная ошибка вместо сырого вывода
-        const cls = classifyYtdlpError(res.stderrTail);
-        if (cls)
-          throw new IpcError(
-            cls,
-            classifiedMessage(
-              m,
-              cls,
-              res.stderrTail,
-              deps.cookiesFromBrowser(),
-            ),
-          );
-        throw new IpcError(
-          "probe_failed",
-          m.domain.probeExit(res.code, res.stderrTail),
-        );
-      }
-      try {
-        return summarizeFormats(JSON.parse(res.stdout));
-      } catch (e) {
-        throw new IpcError(
-          "probe_failed",
-          m.domain.parseMetadata((e as Error).message),
-        );
-      }
+      return { kind: "video", ...summarizeFormats(raw) };
     },
     flush: () => store.flush(),
     init: (patch) => {
@@ -132,6 +191,7 @@ export function createWorker(next: Partial<WorkerDeps> = {}): WorkerApi {
 const defaultWorker = createWorker();
 
 export const createJob = defaultWorker.createJob;
+export const createJobs = defaultWorker.createJobs;
 export const listJobs = defaultWorker.listJobs;
 export const cancelJob = defaultWorker.cancelJob;
 export const deleteJob = defaultWorker.deleteJob;
@@ -146,5 +206,5 @@ export function flushJobs(): void {
   defaultWorker.flush();
 }
 
-/** Проба метаданных URL без скачивания (yt-dlp -J). */
-export const probeUrl = defaultWorker.probeUrl;
+/** Проба метаданных URL без скачивания: плейлист или одиночное видео. */
+export const probeMedia = defaultWorker.probeMedia;

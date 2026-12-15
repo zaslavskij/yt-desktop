@@ -41,6 +41,7 @@ function makeJob(over: Partial<Job> = {}): Job {
     filePath: "/tmp/Тестовое видео.mp4",
     fileName: "Тестовое видео.mp4",
     fileSize: 1000,
+    playlist: null,
     createdAt: 1700000000,
     ...over,
   };

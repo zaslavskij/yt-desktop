@@ -105,6 +105,30 @@ export const en: Messages = {
     paste: "Paste",
     clear: "Clear",
   },
+  playlist: {
+    modeLabel: "What to download",
+    modeVideo: "This video",
+    modePlaylist: "Whole playlist",
+    entriesLabel: "Playlist items",
+    selectAll: "Select all",
+    selectNone: "Clear selection",
+    selectedOf: (selected: number, total: number) =>
+      `${selected} of ${total} selected`,
+    alreadyAdded: "Already added",
+    sizeHint: "Size estimate will be known during download",
+    largeWarning: (n: number) => `Large playlist: ${n} jobs will be created`,
+    submitVideo: (n: number) => `Download ${n} videos`,
+    submitAudio: (n: number) => `Download ${n} audio files`,
+    added: (n: number) => `Jobs added: ${n}`,
+    empty: "No available videos in this playlist",
+    groupProgress: (done: number, total: number) => `${done} of ${total}`,
+    groupCancelAll: "Cancel all",
+    groupRetryFailed: "Retry failed",
+    groupDelete: "Delete playlist",
+    groupDeleteConfirm: "Really delete all?",
+    groupToggle: "Collapse or expand playlist",
+    indexBadge: (index: number) => `#${index} in playlist`,
+  },
   input: {
     clear: "Clear",
   },
@@ -143,6 +167,10 @@ export const en: Messages = {
   notifications: {
     doneTitle: "Download complete",
     errorTitle: "Download error",
+    playlistDoneTitle: "Playlist downloaded",
+    playlistPartialTitle: "Playlist partially downloaded",
+    playlistBody: (title: string, done: number, total: number, error: number) =>
+      `“${title}”: ${done} of ${total} downloaded${error > 0 ? `, errors: ${error}` : ""}`,
   },
   format: {
     locale: "en-US",
@@ -152,6 +180,7 @@ export const en: Messages = {
   inputErrors: {
     invalid_url: "Invalid URL",
     empty_path: "Path cannot be empty",
+    empty_title: "Title cannot be empty",
   },
   invalidInputFallback: "Invalid input",
   domain: {

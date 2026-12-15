@@ -66,7 +66,11 @@ export function ThemeToggle() {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <span className="text-ink-3 text-xs font-medium">{m.theme.caption}</span>
+      {/* h-5: одинаковая высота строки подписи во всех колонках панели —
+          контролы делят общий верхний край (см. LanguageSelect/CookiesSelect) */}
+      <span className="text-ink-3 flex h-5 items-center text-xs font-medium">
+        {m.theme.caption}
+      </span>
       <div
         role="radiogroup"
         aria-label={m.theme.label}

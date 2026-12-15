@@ -141,6 +141,31 @@ export const ru = {
     paste: "Вставить",
     clear: "Очистить",
   },
+  /** Плейлисты: панель выбора состава и групповые действия в таблице. */
+  playlist: {
+    modeLabel: "Что скачивать",
+    modeVideo: "Это видео",
+    modePlaylist: "Весь плейлист",
+    entriesLabel: "Состав плейлиста",
+    selectAll: "Выбрать все",
+    selectNone: "Снять все",
+    selectedOf: (selected: number, total: number) =>
+      `Выбрано ${selected} из ${total}`,
+    alreadyAdded: "Уже добавлен",
+    sizeHint: "Оценка размера станет известна при скачивании",
+    largeWarning: (n: number) => `Большой плейлист: будет создано ${n} задач`,
+    submitVideo: (n: number) => `Скачать ${n} видео`,
+    submitAudio: (n: number) => `Скачать ${n} аудио`,
+    added: (n: number) => `Добавлено задач: ${n}`,
+    empty: "В плейлисте нет доступных видео",
+    groupProgress: (done: number, total: number) => `${done} из ${total}`,
+    groupCancelAll: "Отменить все",
+    groupRetryFailed: "Повторить ошибки",
+    groupDelete: "Удалить плейлист",
+    groupDeleteConfirm: "Точно удалить все?",
+    groupToggle: "Свернуть или развернуть плейлист",
+    indexBadge: (index: number) => `№ ${index} в плейлисте`,
+  },
   input: {
     clear: "Очистить",
   },
@@ -179,6 +204,10 @@ export const ru = {
   notifications: {
     doneTitle: "Загрузка завершена",
     errorTitle: "Ошибка загрузки",
+    playlistDoneTitle: "Плейлист скачан",
+    playlistPartialTitle: "Плейлист скачан частично",
+    playlistBody: (title: string, done: number, total: number, error: number) =>
+      `«${title}»: скачано ${done} из ${total}${error > 0 ? `, ошибок: ${error}` : ""}`,
   },
   format: {
     locale: "ru-RU",
@@ -189,6 +218,7 @@ export const ru = {
   inputErrors: {
     invalid_url: "Некорректная ссылка",
     empty_path: "Путь не может быть пустым",
+    empty_title: "Название не может быть пустым",
   } as Record<string, string>,
   invalidInputFallback: "Некорректные данные",
   /** Шаблоны ошибок доменного слоя (main): yt-dlp и файлы задач. */

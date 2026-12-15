@@ -18,6 +18,7 @@ export default function App() {
     jobs,
     fetchJobs,
     addJob,
+    addJobs,
     cancelJob,
     deleteJob,
     updateJob,
@@ -66,6 +67,7 @@ export default function App() {
   };
 
   // Повтор ошибавшейся/отменённой задачи — теми же параметрами
+  // (title и playlist сохраняются: повтор остаётся в группе плейлиста)
   const handleRetry = (job: Job) => {
     const input: CreateJobInput = {
       url: job.url,
@@ -73,6 +75,8 @@ export default function App() {
       videoQuality: job.videoQuality,
       videoHeight: job.videoHeight,
       audioQuality: job.audioQuality,
+      title: job.title,
+      playlist: job.playlist,
     };
     void addJob(input);
   };
@@ -93,7 +97,11 @@ export default function App() {
       </header>
 
       <section className="border-line bg-surface mb-8 rounded-xl border p-6 shadow-sm">
-        <DownloadForm onSubmit={addJob} onSubmitted={handleSubmitted} />
+        <DownloadForm
+          onSubmit={addJob}
+          onSubmitMany={addJobs}
+          onSubmitted={handleSubmitted}
+        />
       </section>
 
       {/* Папка загрузок: текущий путь + нативный диалог выбора */}
